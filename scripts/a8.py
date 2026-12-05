@@ -37,7 +37,7 @@ Every command reads and writes plain files inside the workspace, so any step can
 The workspace mirrors the Google Drive structure one to one:
   00_Config  01_Calendar  02_Inbox  03_Library  04_Posts  05_Research  99_Log
 """
-import argparse, datetime as dt, hashlib, json, pathlib, re, shutil, subprocess, sys, urllib.parse, zipfile
+import argparse, time, datetime as dt, hashlib, json, pathlib, re, shutil, subprocess, sys, urllib.parse, zipfile
 
 import numpy as np
 from PIL import Image, ImageOps, ImageFilter, ImageDraw
@@ -52,7 +52,7 @@ try:
 except Exception:
     cv2 = None
 
-VERSION = "0.7"
+VERSION = "0.8"
 SKILL = pathlib.Path(__file__).resolve().parent.parent
 DIRS = ["00_Config", "01_Calendar", "02_Inbox", "03_Library", "04_Posts", "05_Research", "99_Log"]
 SIZES = {"portrait": (1080, 1350), "square": (1080, 1080), "story": (1080, 1920), "og": (1200, 630)}
@@ -62,8 +62,15 @@ STATUSES = ["planned", "draft", "in_review", "changes_requested", "approved", "s
 IMG_EXT = (".jpg", ".jpeg", ".png", ".webp", ".svg")
 
 
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))   # the team works in India time, whatever clock the machine has
+
+
 def now():
-    return dt.datetime.now().astimezone().isoformat(timespec="seconds")
+    return dt.datetime.now(IST).isoformat(timespec="seconds")
+
+
+def today():
+    return dt.datetime.now(IST).date()
 
 
 def jread(p, default=None):
@@ -126,7 +133,7 @@ def all_posts(ws):
 
 def cmd_summary(a):
     ws = pathlib.Path(a.workspace)
-    month = a.month or dt.date.today().strftime("%Y-%m")
+    month = a.month or today().strftime("%Y-%m")
     posts = all_posts(ws)
     real = [p for p in posts if not p.get("test") and (p.get("post_at") or "").startswith(month)]
     slots = [s for s in jread(ws / "01_Calendar" / "calendar.json", {"slots": []})["slots"] if s["post_at"].startswith(month)]
@@ -204,7 +211,7 @@ def probe_video(p):
 
 def cmd_intake(a):
     ws, src = pathlib.Path(a.workspace), pathlib.Path(a.files)
-    stamp = dt.datetime.now().strftime("%Y-%m-%d_%H%M")
+    stamp = dt.datetime.now(IST).strftime("%Y-%m-%d_%H%M")
     event = a.event or f"unsorted-{stamp[5:10].replace('-', '')}"  # name it after looking: `event --rename`
     batch = ws / "02_Inbox" / event / stamp
     (batch / "raw").mkdir(parents=True, exist_ok=True)
@@ -635,6 +642,18 @@ def cmd_check(a):
     outs = {t["out"] for t in post["tiles"]}
     if outs and len(post.get("alt_text", [])) != len(outs):
         notes.append(f"{len(outs)} tiles but {len(post.get('alt_text', []))} alt texts")
+    caps = post.get("captions") or {}
+    for ch, limit in (("instagram", 2200), ("linkedin", 3000), ("youtube_title", 100), ("youtube_description", 5000), ("facebook", 5000)):
+        text = caps.get(ch) or (post.get("caption", "") if ch in post.get("channels", []) else "")
+        if len(text) > limit:
+            problems.append(f"{ch} text is {len(text)} characters, the limit is {limit}")
+    for m in post.get("media", []):
+        if m.get("size") == "reel":
+            if m.get("seconds", 0) > 90:
+                notes.append(f"reel runs {m['seconds']} s: over 90 s it stops being recommended on Instagram, and a Short must stay under 60 s if it has music")
+            f = folder / m["file"]
+            if f.exists() and f.stat().st_size > 100 * 2 ** 20:
+                problems.append(f"reel file is {f.stat().st_size // 2 ** 20} MB, keep it under 100 MB")
     post["check"] = {"at": now(), "ok": not problems, "problems": problems, "notes": notes, "blocks_approval": [n for n in notes if n.startswith("placeholders")]}
     jwrite(folder / "post.json", post)
     log(ws, step="check", post=post["id"], ok=not problems, problems=len(problems), notes=len(notes))
@@ -656,6 +675,8 @@ def cmd_status(a):
             sys.exit("cannot approve yet: " + "; ".join(post["check"]["blocks_approval"]))
         if not post.get("post_at"):
             sys.exit("cannot approve an undated draft: it needs a posting date first")
+        if a.status == "approved" and a.by in ("", "agent"):
+            sys.exit("approval is a person's yes: pass --by with the name of the person who said it")
     post["status"], post["open_reason"] = a.status, a.reason
     post["history"].append({"at": now(), "status": a.status, "by": a.by, "note": a.reason})
     jwrite(folder / "post.json", post)
@@ -685,7 +706,11 @@ def cmd_fill(a):
     """Merge a JSON file into a post's post.json (tiles, caption, hooks, why, alt_text, claims, ...)."""
     folder = post_dir(a.workspace, a.post)
     post = jread(folder / "post.json")
-    post.update(jread(a.patch))
+    patch = jread(a.patch)
+    if any(post.get(k) != v for k, v in patch.items()):
+        _reopen(post)
+        post["check"] = {}
+    post.update(patch)
     jwrite(folder / "post.json", post)
     print("filled", sorted(jread(a.patch).keys()))
 
@@ -789,7 +814,7 @@ def cmd_outliers(a):
                              "at": dt.datetime.fromtimestamp(int(at), dt.timezone.utc).strftime("%Y-%m-%d") if at else None})
         posts = flat
     posts = posts.get("posts", posts) if isinstance(posts, dict) else posts
-    cutoff = (dt.date.today() - dt.timedelta(days=a.days)).isoformat()
+    cutoff = (today() - dt.timedelta(days=a.days)).isoformat()
     newest, old = {}, 0
     for p in posts:
         newest[p.get("account", "?")] = max(newest.get(p.get("account", "?"), ""), p.get("at") or "")
@@ -853,7 +878,7 @@ def cmd_outliers(a):
                          "comments": p.get("comments"), "views": p.get("views"), "opening_line": first(p.get("caption")),
                          "caption_words": len((p.get("caption") or "").split()), "tags": p["tags"]} for p in top],
            "weak_evidence": len(ranked) < 40 or len(top) < 5 or len({p["account"] for p in ranked}) < 3}
-    out = ws / "05_Research" / f"{dt.date.today():%Y-%m-%d}_outliers{('_' + a.topic) if a.topic else ''}.json"
+    out = ws / "05_Research" / f"{today():%Y-%m-%d}_outliers{('_' + a.topic) if a.topic else ''}.json"
     jwrite(out, res)
     log(ws, step="outliers", read=len(posts), ranked=len(ranked), top=len(top))
     print(json.dumps({**res, "saved": str(out.relative_to(ws))}, indent=2, ensure_ascii=False))
@@ -878,7 +903,7 @@ def cmd_learn(a):
     if not p.exists():
         p.write_text("# Standing rules the team has given (read before planning or writing anything)\n")
     with p.open("a") as f:
-        f.write(f"- [{dt.date.today()}] ({a.scope or 'all posts'}) {a.text} (from {a.by})\n")
+        f.write(f"- [{today()}] ({a.scope or 'all posts'}) {a.text} (from {a.by})\n")
     log(ws, step="learn", by=a.by)
     print(p.read_text())
 
@@ -1051,7 +1076,8 @@ def _ff(args):
 
 def _font(kit, size, weight=500):
     from PIL import ImageFont
-    for f in (kit / "fonts" / f"Satoshi-{weight}.otf", *sorted((kit / "fonts").glob("*.otf")), *sorted((kit / "fonts").glob("*.ttf"))):
+    for f in (kit / "fonts" / f"Satoshi-{weight}.otf", *sorted((kit / "fonts").glob(f"*-{weight}.ttf")), *sorted((kit / "fonts").glob("*.otf")),
+              *sorted((kit / "fonts").glob("*.ttf")), SKILL / "kits" / "a8" / "fonts" / "Satoshi-500.otf"):
         if f.exists():
             return ImageFont.truetype(str(f), size)
     return ImageFont.load_default(size)
@@ -1201,8 +1227,31 @@ def cmd_reel(a):
             last = f"[x{i}]"
         _ff([*inputs, "-filter_complex", ";".join(chain), "-map", last, "-c:v", "libx264", "-crf", "19", "-pix_fmt", "yuv420p", str(tmp / "joined.mp4")])
     total = float(probe_video(tmp / "joined.mp4").get("seconds") or sum(durs))
+    # the event's own sound: clip scenes with "sound": true (or reel keep_audio) keep what the camera heard, placed where the scene plays
+    own = None
+    if any(("clip" in sc) and (sc.get("sound") or spec.get("keep_audio")) for sc in spec["scenes"]):
+        parts = []
+        for i, sc in enumerate(spec["scenes"]):
+            seglen = max(0.05, (starts[i + 1] if i + 1 < len(starts) else total) - starts[i])
+            w = tmp / f"a{i:02d}.wav"
+            src = ws / sc["clip"] if "clip" in sc else None
+            if src and (sc.get("sound") or spec.get("keep_audio")) and probe_video(src).get("has_audio"):
+                sp = float(sc.get("speed", 1))
+                tempo = f"atempo={min(2.0, max(0.5, sp))}," if sp != 1 else ""
+                vol = float(sc.get("volume", 1))
+                _ff(["-ss", str(sc.get("start", 0)), "-t", f"{seglen * sp + 0.2}", "-i", str(src), "-vn", "-af",
+                     f"{tempo}volume={vol},afade=t=in:d=0.06,apad", "-t", f"{seglen:.3f}", "-ar", "44100", "-ac", "2", str(w)])
+            else:
+                _ff(["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", f"{seglen:.3f}", str(w)])
+            parts.append(w)
+        (tmp / "a.txt").write_text("".join(f"file '{w}'\n" for w in parts))
+        own = tmp / "own.wav"
+        _ff(["-f", "concat", "-safe", "0", "-i", str(tmp / "a.txt"), "-af", "loudnorm=I=-16:TP=-1.5", "-ar", "44100", str(own)])
     music = spec.get("music")
-    if music and (ws / music).exists():
+    if own and not music:
+        _ff(["-i", str(tmp / "joined.mp4"), "-i", str(own), "-map", "0:v", "-map", "1:a", "-t", f"{total}", "-c:v", "copy",
+             "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out)])
+    elif music and (ws / music).exists():
         _ff(["-i", str(tmp / "joined.mp4"), "-stream_loop", "-1", "-i", str(ws / music), "-map", "0:v", "-map", "1:a",
              "-af", f"loudnorm=I=-16,afade=t=in:d=0.3,afade=t=out:st={max(0, total - 0.8):.2f}:d=0.8", "-t", f"{total}",
              "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out)])
@@ -1235,12 +1284,36 @@ def cmd_reel(a):
             f = tmp / f"f{i:02d}{tag}.jpg"
             _ff(["-ss", f"{min(total - 0.05, t0 + (t1 - t0) * frac):.2f}", "-i", str(out), "-frames:v", "1", "-vf", "scale=360:-1", str(f)])
             shots.append((f"scene {i + 1} {tag} {t0 + (t1 - t0) * frac:.1f}s", f))
-    cover_t = float(spec.get("cover_at", min(1.0, total / 2)))
-    _ff(["-ss", f"{cover_t}", "-i", str(out), "-frames:v", "1", str(folder / "reel-cover.jpg")])
+    # the cover: a designed one when the director wrote `cover` (a card, or a photo or frame with a few words), else a frame
+    cov, cover_file = spec.get("cover") or {}, folder / "reel-cover.jpg"
+    if "card" in cov:
+        data = dict(cov["card"].get("data", {}))
+        for k, v in list(data.items()):
+            if isinstance(v, str) and v.lower().endswith(IMG_EXT) and "://" not in v:
+                data[k] = next(((b / v).resolve().as_uri() for b in (ws, kit) if (b / v).exists()), v)
+        chrome_shot(kit / "templates" / f"{cov['card']['template']}.html", "story", data, cover_file, cov["card"].get("theme", ""))
+    else:
+        if "photo" in cov:
+            im = ImageOps.exif_transpose(Image.open(ws / cov["photo"])).convert("RGB")
+            cfx, cfy = [float(v.strip("% ")) / 100 for v in (cov.get("focus") or "50% 45%").split()]
+            r = W / H
+            cw, ch = (im.width, im.width / r) if im.width / im.height < r else (im.height * r, im.height)
+            x = min(max(cfx * im.width - cw / 2, 0), im.width - cw)
+            y = min(max(cfy * im.height - ch / 2, 0), im.height - ch)
+            im.crop((int(x), int(y), int(x + cw), int(y + ch))).resize((W, H), Image.LANCZOS).save(cover_file, quality=93)
+        else:
+            cover_t = float(cov.get("at", spec.get("cover_at", min(1.0, total / 2))))
+            _ff(["-ss", f"{cover_t}", "-i", str(tmp / "joined.mp4"), "-frames:v", "1", "-q:v", "2", str(cover_file)])
+        if cov.get("text") or cov.get("kicker"):
+            base = Image.open(cover_file).convert("RGBA").resize((W, H))
+            layer = _text_layer(kit, W, H, {"text_at": "middle", **cov}, accent)
+            Image.alpha_composite(base, layer.convert("RGBA")).convert("RGB").save(cover_file, quality=93)
+    # what the profile grid shows of it: the middle 3:4
+    Image.open(cover_file).convert("RGB").resize((W, H)).crop((0, 240, W, 1680)).save(folder / "reel-cover-grid.jpg", quality=90)
     _sheet(shots, folder / "reel-frames.jpg", cell=360, cols=6)
     shutil.rmtree(tmp, ignore_errors=True)
     post["media"] = [m for m in post.get("media", []) if not m["file"].startswith("reel")] + [
-        {"file": "reel.mp4", "size": "reel", "w": W, "h": H, "seconds": round(total, 2), "has_music": bool(music)},
+        {"file": "reel.mp4", "size": "reel", "w": W, "h": H, "seconds": round(total, 2), "has_music": bool(music), "has_event_sound": bool(own)},
         {"file": "reel-cover.jpg", "size": "reel-cover", "w": W, "h": H}] + (
         [{"file": review.name, "size": "reel-review", "note": "placeholder track, for judging the edit only: never post this copy"}] if review else [])
     post["format"] = "reel"
@@ -1462,14 +1535,31 @@ def cmd_calendar(a):
     rows.sort(key=lambda r: (r[0] or "9999", r[1]))
     head = ["Date", "Time (IST)", "Post", "Format", "Channels", "Status", "Event", "Hook", "Waiting on", "Published", "Folder"]
     jwrite(ws / "01_Calendar" / "calendar-rows.json", [head] + rows)
+    lp, lrows = ws / "99_Log" / "runs.jsonl", []
+    if lp.exists():
+        for line in lp.read_text().splitlines():
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if r.get("step") == "run" and r.get("ok") and r.get("command") not in ("reel", "render", "stories", "intake", "finish", "publish", "check"):
+                continue
+            what = r.get("text") or " ".join(f"{k}={v}" for k, v in r.items() if k not in ("at", "v", "step", "kind", "post", "by", "text", "command"))
+            lrows.append([r.get("at", ""), r.get("kind") or r.get("command") or r.get("step", ""), r.get("post", "") or "", what[:400], r.get("by", "") or "", r.get("v", "")])
+    jwrite(ws / "01_Calendar" / "log-rows.json", [["When (IST)", "What happened", "Post", "Detail", "By", "Version"]] + lrows[-2000:])
     md = ["# Content calendar", "", f"Updated {now()}", "", "| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     md += ["| " + " | ".join(str(c).replace("|", "/") for c in r) + " |" for r in rows]
     (ws / "01_Calendar" / "calendar.md").write_text("\n".join(md) + "\n")
-    today = dt.date.today().isoformat()
-    due = [r for r in rows if r[5] == "approved" and r[0] and r[0] <= today]
+    today_ = today().isoformat()
+    due = [r for r in rows if r[5] == "approved" and r[0] and r[0] <= today_]
     print(json.dumps({"rows": len(rows), "file": "01_Calendar/calendar.md", "sheet_rows": "01_Calendar/calendar-rows.json",
                       "approved_and_due_now": [r[2] for r in due],
-                      "upcoming": [{"date": r[0], "time": r[1], "post": r[2], "status": r[5]} for r in rows if r[0] >= today][:12]}, indent=1))
+                      "upcoming": [{"date": r[0], "time": r[1], "post": r[2], "status": r[5]} for r in rows if r[0] >= today_][:12]}, indent=1))
+
+
+def _mmss(sec):
+    sec = float(sec or 0)
+    return f"{int(sec // 60)}:{int(sec % 60):02d}"
 
 
 def cmd_publish(a):
@@ -1478,9 +1568,18 @@ def cmd_publish(a):
     ws = pathlib.Path(a.workspace)
     folder = post_dir(ws, a.post)
     post = jread(folder / "post.json")
+    if a.start:
+        was = (post.get("published") or {}).get(a.start)
+        if was:
+            sys.exit(f"STOP: {a.start} already has '{was.get('state')}' recorded at {was.get('at')}. Do not post it again. Look at the account before anything else.")
+        post.setdefault("published", {})[a.start] = {"state": "posting", "at": now(), "by": a.by}
+        jwrite(folder / "post.json", post)
+        log(ws, step="publish", post=post["id"], channel=a.start, state="posting")
+        print(json.dumps({"post": post["id"], "channel": a.start, "state": "posting", "next": "post it, then publish --done"}))
+        return
     if a.done:
         post.setdefault("published", {})[a.done] = {"state": a.state, "url": a.url, "at": now(), "by": a.by}
-        left = [c for c in post.get("channels", []) if c not in post["published"]]
+        left = [c for c in post.get("channels", []) if (post["published"].get(c) or {}).get("state") in (None, "posting")]
         if not left:
             post["status"] = "posted" if all(v["state"] != "scheduled" for v in post["published"].values()) else "scheduled"
         post["history"].append({"at": now(), "event": "published", "channel": a.done, "state": a.state, "url": a.url, "by": a.by})
@@ -1503,7 +1602,7 @@ def cmd_publish(a):
             kind = "reel" if reel else ("stories" if files.get("story-frame") and not files.get("portrait") else ("carousel" if len(files.get("portrait", [])) > 1 else "image"))
             sheet["channels"][ch] = {"kind": kind, "files": [reel] if reel else files.get("portrait", []), "cover": files.get("reel-cover", [None])[0],
                                      "caption": cap + tags, "alt_text": post.get("alt_text", []),
-                                     "by_hand_after": [x for x in [post.get("sound_note") and f"Add the sound: {post['sound_note']}",
+                                     "by_hand_after": [x for x in [post.get("sound_note") and "Add the sound: " + post["sound_note"] + ((" Start it at " + _mmss((post.get("reel") or {}).get("sound", {}).get("start", 0)) + ".") if (post.get("reel") or {}).get("sound") else ""),
                                                                    post.get("collab_note") and f"Collab: {post['collab_note']}"] if x]}
             if files.get("story-frame"):
                 sheet["channels"]["instagram_stories"] = {"kind": "stories", "files": files["story-frame"],
@@ -1525,6 +1624,12 @@ def cmd_publish(a):
         sheet["channels"][ch]["already"] = (post.get("published") or {}).get(ch)
     jwrite(folder / "posting-sheet.json", sheet)
     print(json.dumps(sheet, indent=1, ensure_ascii=False))
+
+
+def cmd_note(a):
+    """The director's own line in the log: kind is request, proposal, decision, sound, brief, check, approval, feedback, posted, problem or learning."""
+    log(a.workspace, step="note", kind=a.kind, text=a.text, post=a.post, by=a.by)
+    print("noted")
 
 
 def cmd_push(a):
@@ -1599,10 +1704,20 @@ def main():
     P("stories", cmd_stories, "workspace", "post")
     P("beats", cmd_beats, "file")
     P("calendar", cmd_calendar, "workspace")
-    P("publish", cmd_publish, "workspace", "post", O("--done"), O("--url"), O("--state", default="posted"), O("--by", default="agent"),
+    P("publish", cmd_publish, "workspace", "post", O("--done"), O("--url"), O("--state", default="posted"), O("--by", default="agent"), O("--start"),
       ("--preview", {"action": "store_true"}))
+    P("note", cmd_note, "workspace", "kind", "text", O("--post"), O("--by", default="agent"))
     a = ap.parse_args()
-    a.fn(a)
+    t0, ok = time.time(), True
+    try:
+        a.fn(a)
+    except SystemExit as e:
+        ok = e.code in (None, 0)
+        raise
+    finally:
+        ws = getattr(a, "workspace", "")
+        if ws and (pathlib.Path(ws) / "99_Log").exists() and a.cmd not in ("note",):
+            log(ws, step="run", command=a.cmd, post=getattr(a, "post", "") or "", ok=ok, seconds=round(time.time() - t0, 1))
 
 
 if __name__ == "__main__":

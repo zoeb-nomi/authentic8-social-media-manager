@@ -14,7 +14,7 @@ A Claude skill that runs Authentic8's social media from a chat: keeps a shared c
 Zip this folder as `authentic8-social-media-manager/` and upload it in Claude, Customize, Skills.
 
 ## Status
-v0.7 (demo build). Built: shared home on Google Drive with a live calendar in a Google Sheet, probing and placing a request against the strategy, director / editor / checker roles, sound chosen before a reel is cut (`beats`), statics, carousels, reels, stories, per-channel captions, posting sheet and posting on approval through Composio (Instagram, LinkedIn, YouTube Shorts, Facebook; WhatsApp and Instagram stories by hand).
+v0.8 (proof of concept). Built: shared home on Google Drive with a live calendar in a Google Sheet, probing and placing a request against the strategy, director / editor / checker roles, sound chosen before a reel is cut (`beats`), statics, carousels, reels, stories, per-channel captions, posting sheet and posting on approval through Composio (Instagram, LinkedIn, YouTube Shorts, Facebook; WhatsApp and Instagram stories by hand).
 Limits: a trending sound cannot be attached through the connector, so a person adds the named sound in the app. Only Facebook and YouTube can hold a future date; the rest go out when the manager is next opened.
 
 Nothing is posted without a person's yes on that post.

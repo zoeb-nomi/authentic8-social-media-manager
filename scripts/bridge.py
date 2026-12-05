@@ -13,6 +13,12 @@ DO = {"from_drive": ["<file id>", ...]}
      -> [{"id", "name", "get_url"}]               then: a8.py pull "<get_url>" <where to save>
 DO = {"get": ["<key>", ...]}
      -> [{"key", "get_url"}]                      a direct one-hour link to something already uploaded
+DO = {"inbox": "<id of the 02_Inbox folder in Drive>"}
+     -> [{"folder", "folder_id", "files": [{"id", "name", "mb"}]}]   what people have dropped in and is waiting (the _done folder is skipped)
+DO = {"fetch": ["<web address of a video or picture>", ...]}
+     -> [{"url", "key", "get_url", "mb"}]         brings a file from the web (an example reel for its sound) to where `a8.py pull` can reach it
+DO = {"done": {"folder_id": "<event folder>", "inbox_id": "<02_Inbox id>"}}
+     -> moves a taken-in event folder into 02_Inbox/_done so nobody takes it in twice
 """
 import json, os, requests
 
@@ -74,4 +80,36 @@ if "from_drive" in DO:
 if "get" in DO:
     for key in DO["get"]:
         out.append({"key": key, "get_url": _direct(_presign({"operation": "download", "key": key})["download_url"])})
+def _ls(folder_id):
+    res, err = run_composio_tool("GOOGLEDRIVE_LIST_FILES", {"q": f"'{folder_id}' in parents and trashed=false", "pageSize": 200,
+                                 "fields": "files(id,name,mimeType,size,modifiedTime)"})
+    return ((res or {}).get("data") or {}).get("files") or []
+
+
+FOLDER = "application/vnd.google-apps.folder"
+if "inbox" in DO:
+    top = _ls(DO["inbox"])
+    loose = [f for f in top if f.get("mimeType") != FOLDER]
+    if loose:
+        out.append({"folder": "(loose files, not in an event folder)", "folder_id": DO["inbox"],
+                    "files": [{"id": f["id"], "name": f["name"], "mb": round(int(f.get("size") or 0) / 1e6, 1)} for f in loose]})
+    for d in top:
+        if d.get("mimeType") == FOLDER and not d["name"].startswith("_"):
+            out.append({"folder": d["name"], "folder_id": d["id"],
+                        "files": [{"id": f["id"], "name": f["name"], "mb": round(int(f.get("size") or 0) / 1e6, 1)} for f in _ls(d["id"]) if f.get("mimeType") != FOLDER]})
+if "fetch" in DO:
+    for u in DO["fetch"]:
+        r = requests.get(u, timeout=120)
+        j = _presign({"operation": "upload"})
+        requests.put(j["upload_url"], data=r.content, headers={"Content-Type": r.headers.get("content-type", "application/octet-stream")}, timeout=300)
+        out.append({"url": u[:80], "key": j["key"], "mb": round(len(r.content) / 1e6, 1),
+                    "get_url": _direct(_presign({"operation": "download", "key": j["key"]})["download_url"])})
+if "done" in DO:
+    inbox = DO["done"]["inbox_id"]
+    done = next((f["id"] for f in _ls(inbox) if f["name"] == "_done"), None)
+    if not done:
+        res, err = run_composio_tool("GOOGLEDRIVE_CREATE_FOLDER", {"name": "_done", "parent_id": inbox})
+        done = _find(res, ("id",))
+    res, err = run_composio_tool("GOOGLEDRIVE_MOVE_FILE", {"file_id": DO["done"]["folder_id"], "add_parents": done})
+    out.append({"moved": DO["done"]["folder_id"], "to": done, "error": str(err)[:200] if err else ""})
 print(json.dumps(out, indent=1))

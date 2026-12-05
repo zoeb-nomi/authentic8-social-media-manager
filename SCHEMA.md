@@ -1,4 +1,4 @@
-# Workspace and Drive structure (v0.7)
+# Workspace and Drive structure (v0.8)
 
 ```
 Authentic8 Social/
@@ -7,7 +7,7 @@ Authentic8 Social/
   02_Inbox/      sound/ (example reels kept for their sound)   <event>/<YYYY-MM-DD_HHMM>/raw/*  intake.json  contact-sheet-N.jpg
   03_Library/    <event>/event.json  manifest.json  clean/  portrait/  square/  story/  video/
   04_Posts/      <YYYY-MM-DD_HHMM>_<slug>/   and   _drafts/<slug>/  (undated)
-                 post.json  caption.txt  portrait/  square/  story/  linkedin-carousel.pdf  reel.mp4  reel-review-with-sound.mp4 (or -with-music)  reel-cover.jpg  reel-frames.jpg  stories/  stories-plan.md  stories-preview.jpg  captions-by-channel.md  posting-sheet.json
+                 post.json  caption.txt  portrait/  square/  story/  linkedin-carousel.pdf  reel.mp4  reel-review-with-sound.mp4 (or -with-music)  reel-cover.jpg  reel-cover-grid.jpg  reel-frames.jpg  stories/  stories-plan.md  stories-preview.jpg  captions-by-channel.md  posting-sheet.json
   05_Research/   <YYYY-MM-DD>_<topic>.md   <YYYY-MM-DD>_outliers_<topic>.json
   99_Log/        runs.jsonl
 ```
@@ -30,7 +30,7 @@ File, from Claude: `people[], scene, tags[], quality_note, best_for[], focus, fo
 `assets[]`: tagged fields plus `batch, clean, crops{portrait,square,story}, crop_warnings{}, used_in[]` (video: `file, seconds, has_audio`)
 
 ## post.json
-`id, slot_id, event, post_at (null for a draft), timezone, test, channels[], format, kit, status, open_reason, why, research_refs[], hook, hooks_drafted[], caption, hashtags[], hashtags_basis, alt_text[] (one per tile), tiles[{template, out, data, theme?, sizes?}], claims[{line, source}], captions{instagram, linkedin, youtube_title, youtube_description, facebook}, reel{scenes[], fade, bpm, bed, music?, sound{file, start, name}}, sound_note, collab_note, published{<channel>: {state, url, at}}, stories{frames[{photo|clip|card, text, sticker{type, question, options[], place, why}}], audio}, tiles[].by_size{}, review_notes, missing_fields{}, media[], check{at, ok, problems[], blocks_approval[]}, feedback[{at, by, text, round, done}], history[]`
+`id, slot_id, event, post_at (null for a draft), timezone, test, channels[], format, kit, status, open_reason, why, research_refs[], hook, hooks_drafted[], caption, hashtags[], hashtags_basis, alt_text[] (one per tile), tiles[{template, out, data, theme?, sizes?}], claims[{line, source}], captions{instagram, linkedin, youtube_title, youtube_description, facebook}, reel{scenes[], fade, bpm, bed, music?, keep_audio, sound{file, start, name}, cover{card|photo|at, kicker, text, accent}}, sound_note, collab_note, published{<channel>: {state, url, at}}, stories{frames[{photo|clip|card, text, sticker{type, question, options[], place, why}}], audio}, tiles[].by_size{}, review_notes, missing_fields{}, media[], check{at, ok, problems[], blocks_approval[]}, feedback[{at, by, text, round, done}], history[]`
 
 Status: planned, draft, in_review, changes_requested, approved, scheduled, posted. `approved` needs a posting date and no placeholders.
 
@@ -40,6 +40,12 @@ Output: `accounts[{account, posts, median_engagement, enough_posts}], by_format{
 
 ## The shared home
 The workspace lives in the team's Google Drive folder "Authentic8 Social": `workspace.zip` (written by `pack`, opened by `unpack`), the finished post folders under `04_Posts/`, and the Google Sheet "Authentic8 content calendar" (columns: Date, Time (IST), Post, Format, Channels, Status, Event, Hook, Waiting on, Published, Folder). The manager reads these at opening and updates them at closing, through the Composio connector. With no Drive connection, a packed workspace attached to the chat stands in.
+
+## The inbox on Drive: how people add material
+One folder per event inside `02_Inbox`, named `YYYY-MM-DD Event name, City` (the date of the event). Drop the photos and clips in as they are: any file names, any number, originals rather than WhatsApp-forwarded copies where possible. Optional `notes.txt` in the same folder: organiser, results and winners with names spelled right, partners and sponsors to credit, anything that must not be shown, a link. The manager moves the folder into `02_Inbox/_done` once it has taken the files in. That is the whole rule.
+
+## The log
+`99_Log/runs.jsonl`: one line per command run (command, post, ok, seconds, version) and one per `note` (kind, text, post, by). `calendar` writes `01_Calendar/log-rows.json` for the "Log" tab of the calendar sheet (When, What happened, Post, Detail, By, Version).
 
 ## posting-sheet.json (written by `publish`)
 `post, post_at, channels{<channel>: {kind, file|files, caption|text|title|description, by_hand_after[] | by_hand}}`. `publish --done <channel> --url .. --state posted|scheduled|handed-over` records the result.
