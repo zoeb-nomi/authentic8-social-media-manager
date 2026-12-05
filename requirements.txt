@@ -1,4 +1,4 @@
-opencv-python-headless<5
+opencv-python-headless>=4.8
 pillow
 numpy
 pillow-heif

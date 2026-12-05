@@ -14,7 +14,14 @@ A Claude skill that runs Authentic8's social media from a chat: keeps a shared c
 Zip this folder as `authentic8-social-media-manager/` and upload it in Claude, Customize, Skills.
 
 ## Status
-v0.9 (proof of concept; first full run from a Drive inbox folder done on 6 Dec 2026). Built: shared home on Google Drive with a live calendar in a Google Sheet, probing and placing a request against the strategy, director / editor / checker roles, sound chosen before a reel is cut (`beats`), statics, carousels, reels, stories, per-channel captions, posting sheet and posting on approval through Composio (Instagram, LinkedIn, YouTube Shorts, Facebook; WhatsApp and Instagram stories by hand).
+v1.0 (proof of concept; two full runs from a Drive inbox folder on 6 Dec 2026, one in the cloud and one on a Mac). Built: shared home on Google Drive with a live calendar in a Google Sheet, probing and placing a request against the strategy, director / editor / checker roles, sound chosen before a reel is cut (`beats`), statics, carousels, reels, stories, per-channel captions, posting sheet and posting on approval through Composio (Instagram, LinkedIn, YouTube Shorts, Facebook; WhatsApp and Instagram stories by hand).
 Limits: a trending sound cannot be attached through the connector, so a person adds the named sound in the app. Only Facebook and YouTube can hold a future date; the rest go out when the manager is next opened.
 
 Nothing is posted without a person's yes on that post.
+
+
+## Setting up on a new computer
+
+- Python 3.10 or newer, `pip install -r requirements.txt`, and FFmpeg on the path. Any OpenCV 4 or 5 works; on 5 faces are not detected by the script and the focus comes from the tags the manager sets.
+- Chrome, Chromium or Edge is found by itself on macOS, Linux and Windows. Set `CHROME` to the browser's full path if it is installed somewhere unusual.
+- Closing a session: `a8.py calendar <ws>`, `a8.py pack <ws> workspace.zip`, `a8.py outbox <ws> outbox.zip`, then `scripts/bridge.py` in the Composio workbench with `{"links": [..]}`, `a8.py pushall "<links_url>" outbox.zip=outbox.zip workspace.zip=workspace.zip`, and `{"close": {..}}`.

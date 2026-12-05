@@ -24,6 +24,8 @@ Change an entry only when new evidence says so, and keep the evidence line. Revi
 
 - Who we compare with for sound and format: brands and event companies posting about events, awards and winners. Not the sport's fan pages. | ours: 117 such reels read 6 Dec 2026: a quarter sit on a named track, no track repeated, the ten strongest ran about 15 seconds. A keyword search returns reels up to two years old, so it shows the kind of sound, never what is rising this week.
 - What is rising this week comes from a current chart (daily India charts exist on the web) and Instagram's own Trending list. Read what a track's words mean before using it. | ours: 6 Dec 2026, a top-five India track was a violent battle song and was dropped for a children's event.
+- Length of an event recap: 30 to 45 seconds. | ours: team feedback 6 Dec 2026, an 18 second recap felt too short even though it was well cut. The 15 second median of strong event reels describes single moments, not recaps.
+- Never put generic or filler music under a reel, even on a review copy. | ours: team feedback 6 Dec 2026: the same kind of cut was liked with a real trending track and "killed" by a placeholder beat.
 - Never mix a commercial song into the video file. Instagram scans uploads and mutes, blocks or limits them, and a mixed-in song shows as original audio with none of the trend benefit. The sound is picked in the app when posting. Business accounts see a shorter music list, so check the sound exists for the account. | baseline: Audiodrome, Kompozy, Dec 2026.
 - A post published through the connector cannot be deleted through it. | ours: tested 5 Dec 2026.
 

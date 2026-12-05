@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Authentic8 Social Media Manager: workspace tools (v0.9).
+"""Authentic8 Social Media Manager: workspace tools (v1.0).
 
 Every command reads and writes plain files inside the workspace, so any step can be rerun on its own.
 
   init      <ws>                                   create the folder structure
   unpack    <file> <ws>                            open a workspace file (or an audit bundle) from an earlier chat
   pack      <ws> <out.zip> [--full]                the workspace as one small file for the next chat
+  outbox    <ws> <out.zip> [--post P ...] [--all-sizes]  the finished files of each post, one zip for the shared Drive
   summary   <ws> [--month YYYY-MM]                 what exists, what is open and why
   window    <ws> --from YYYY-MM-DD --to YYYY-MM-DD slots, posts, drafts and unused material in a date range
   intake    <ws> <files-dir|files.zip> [--event SLUG] [--by NAME] [--note TEXT]
@@ -33,11 +34,18 @@ Every command reads and writes plain files inside the workspace, so any step can
   learn     <ws> --text ".." --by NAME             keep a standing rule for every later post
   outliers  <ws> <posts.json> [--topic ..]         rank posts against each account's own normal (offline twin of peer_research.py)
   bundle    <ws> <out.zip> [--extra paths]         audit bundle for the builder
+  note      <ws> <kind> "<text>" [--post P]        the director's own line in the log (kinds: see `note -h`)
+  push      <file> <put_url>                       send one file to an upload link (scripts/bridge.py)
+  pushall   <links.json | https url> NAME=PATH ... send several files to their upload links in one go
+  pull      <get_url> <out>                        fetch one file from a link
+
+Chrome (tiles, cards, covers) is found by itself: $CHROME, then google-chrome, chromium, ... on PATH, then the usual
+macOS and Windows install places.
 
 The workspace mirrors the Google Drive structure one to one:
   00_Config  01_Calendar  02_Inbox  03_Library  04_Posts  05_Research  99_Log
 """
-import argparse, time, datetime as dt, hashlib, json, pathlib, re, shutil, subprocess, sys, urllib.parse, zipfile
+import argparse, os, time, datetime as dt, hashlib, json, pathlib, re, shutil, subprocess, sys, tempfile, urllib.parse, zipfile
 
 import numpy as np
 from PIL import Image, ImageOps, ImageFilter, ImageDraw
@@ -52,7 +60,7 @@ try:
 except Exception:
     cv2 = None
 
-VERSION = "0.9"
+VERSION = "1.0"
 SKILL = pathlib.Path(__file__).resolve().parent.parent
 DIRS = ["00_Config", "01_Calendar", "02_Inbox", "03_Library", "04_Posts", "05_Research", "99_Log"]
 SIZES = {"portrait": (1080, 1350), "square": (1080, 1080), "story": (1080, 1920), "og": (1200, 630)}
@@ -171,19 +179,31 @@ def dhash(im):
 
 
 def faces(im):
-    """Face boxes as fractions of the image, largest first. A first guess only: Claude corrects it."""
+    """Face boxes as fractions of the image, largest first. A first guess only: Claude corrects it.
+    Needs OpenCV 4's Haar cascades. OpenCV 5 moved them out of the main package: there (or with no OpenCV at all) this finds
+    no faces, and a photo's focus comes from its detail and from the tags a person or Claude sets."""
     if cv2 is None or not hasattr(cv2, "CascadeClassifier"):
+        return []
+    cdir = getattr(getattr(cv2, "data", None), "haarcascades", "")
+    if not cdir:
         return []
     small = im.convert("L")
     small.thumbnail((1100, 1100))
     arr = np.asarray(small)
     out = []
-    for name in ("haarcascade_frontalface_default.xml", "haarcascade_profileface.xml"):
-        casc = cv2.CascadeClassifier(cv2.data.haarcascades + name)
-        for (x, y, w, h) in casc.detectMultiScale(arr, scaleFactor=1.08, minNeighbors=6, minSize=(30, 30)):
-            out.append([round(x / arr.shape[1], 4), round(y / arr.shape[0], 4), round(w / arr.shape[1], 4), round(h / arr.shape[0], 4)])
-        if out:
-            break
+    try:
+        for name in ("haarcascade_frontalface_default.xml", "haarcascade_profileface.xml"):
+            if not os.path.exists(os.path.join(cdir, name)):
+                continue
+            casc = cv2.CascadeClassifier(os.path.join(cdir, name))
+            if casc.empty():
+                continue
+            for (x, y, w, h) in casc.detectMultiScale(arr, scaleFactor=1.08, minNeighbors=6, minSize=(30, 30)):
+                out.append([round(x / arr.shape[1], 4), round(y / arr.shape[0], 4), round(w / arr.shape[1], 4), round(h / arr.shape[0], 4)])
+            if out:
+                break
+    except Exception:   # any OpenCV build without working cascades: no faces, never a crash
+        return []
     return sorted(out, key=lambda b: -b[2] * b[3])[:20]
 
 
@@ -236,8 +256,10 @@ def _unzip(zp, dest):
 
 
 def cmd_intake(a):
-    """intake <ws> <files-dir | files.zip>: a .zip is extracted safely into 02_Inbox/_unzipped/<stamp>/ and taken in from there."""
+    """intake <ws> <files-dir | files.zip>: a .zip is extracted safely into 02_Inbox/_unzipped/<stamp>/ and taken in from there;
+    that folder is deleted once every file is copied into the batch's raw folder."""
     ws, src = pathlib.Path(a.workspace), pathlib.Path(a.files)
+    unzipped = None
     stamp = dt.datetime.now(IST).strftime("%Y-%m-%d_%H%M")
     if src.is_file() and src.suffix.lower() == ".zip":
         if not zipfile.is_zipfile(src):
@@ -252,7 +274,7 @@ def cmd_intake(a):
                 parts = n.replace("\\", "/").split("/")
                 if n.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", n) or ".." in parts:
                     sys.exit(f"unsafe path in zip, nothing taken in: {n}")
-        src = _unzip(src, dest)
+        src = unzipped = _unzip(src, dest)
         print(f"unzipped into {src.relative_to(ws)}", file=sys.stderr)
     elif not src.is_dir():
         sys.exit(f"{a.files}: give a folder of photos and clips, or a .zip of them")
@@ -260,7 +282,7 @@ def cmd_intake(a):
     batch = ws / "02_Inbox" / event / stamp
     (batch / "raw").mkdir(parents=True, exist_ok=True)
     files, seen = [], {}
-    n = 0
+    n, copied_ok = 0, True
     for f in sorted(p for p in src.rglob("*") if p.is_file() and not p.name.startswith(".") and "__MACOSX" not in p.parts):
         ext = f.suffix.lower()
         if ext not in PHOTO | VIDEO:
@@ -269,6 +291,7 @@ def cmd_intake(a):
         fid = f"{n:03d}"
         dest = batch / "raw" / f"{fid}{ext}"
         shutil.copy(f, dest)
+        copied_ok = copied_ok and dest.stat().st_size == f.stat().st_size
         row = {"id": fid, "file": f"raw/{dest.name}", "original_name": f.name, "stem": f.stem.lower(),
                "sha": hashlib.sha256(dest.read_bytes()).hexdigest()[:16],
                "kind": "photo" if ext in PHOTO else "video", "usable": True, "reject_reason": ""}
@@ -314,6 +337,14 @@ def cmd_intake(a):
     intake = {"batch": stamp, "event": event, "received_at": now(), "uploaded_by": a.by, "note": a.note,
               "finished": False, "files": files}
     jwrite(batch / "intake.json", intake)
+    if unzipped:
+        # every file is now copied into the batch's raw folder (and checked by its hash): the extracted copy goes
+        if copied_ok and all((batch / f["file"]).exists() for f in files):
+            shutil.rmtree(unzipped, ignore_errors=True)
+            try:
+                unzipped.parent.rmdir()          # 02_Inbox/_unzipped itself, when nothing else waits in it
+            except OSError:
+                pass
     sheets = contact_sheets(batch, files)
     log(ws, step="intake", event=event, batch=stamp, files=len(files), usable=sum(f["usable"] for f in files))
     print(json.dumps({"event": event, "batch": stamp, "files": len(files),
@@ -568,20 +599,64 @@ def cmd_fields(a):
         print(json.dumps({p.stem: template_fields(p) for p in sorted((kit / "templates").glob("*.html"))}, indent=1))
 
 
+_CHROME = None
+
+
+def chrome_bin():
+    """The browser that draws tiles and cards: $CHROME if set, then the usual names on PATH, then the usual install places
+    on macOS and Windows, then the Playwright copy some sandboxes carry."""
+    global _CHROME
+    if _CHROME:
+        return _CHROME
+    env = os.environ.get("CHROME", "").strip()
+    if env:
+        hit = shutil.which(env) or (env if os.path.isfile(env) and os.access(env, os.X_OK) else None)
+        if not hit:
+            sys.exit(f"CHROME is set to {env!r}, which is not a browser that can be run")
+        _CHROME = hit
+        return hit
+    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome"):
+        if shutil.which(name):
+            _CHROME = shutil.which(name)
+            return _CHROME
+    pf = [os.environ.get(k) for k in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")]
+    places = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+              "/Applications/Chromium.app/Contents/MacOS/Chromium",
+              "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+              *[os.path.join(b, *rest) for b in [*filter(None, pf), r"C:\Program Files", r"C:\Program Files (x86)"]
+                for rest in (("Google", "Chrome", "Application", "chrome.exe"), ("Microsoft", "Edge", "Application", "msedge.exe"),
+                             ("Chromium", "Application", "chrome.exe"))],
+              "/opt/pw-browsers/chromium"]
+    for c in places:
+        if os.path.isfile(c) and os.access(c, os.X_OK):
+            _CHROME = c
+            return c
+    sys.exit("no Chrome, Chromium or Edge found: install one, or set CHROME to the browser's full path")
+
+
 def chrome_shot(html, size, data, out, theme=""):
+    """One headless screenshot. Each call has its own fresh browser profile (removed afterwards), so two renders at the
+    same time never fight over a profile lock."""
     w, h = SIZES[size]
     url = f"{html.as_uri()}?size={size}{'&theme=' + theme if theme else ''}&data={urllib.parse.quote(json.dumps(data))}"
     out.parent.mkdir(parents=True, exist_ok=True)
-    png = out.with_suffix(".tmp.png")
-    r = subprocess.run(["google-chrome", "--headless=new", "--no-sandbox", "--disable-gpu", "--hide-scrollbars",
-                        "--allow-file-access-from-files", "--force-device-scale-factor=1",
-                        f"--window-size={w},{h}", "--virtual-time-budget=8000", f"--screenshot={png}", url],
-                       capture_output=True, text=True, timeout=120)
-    if not png.exists():
-        sys.exit("render failed: " + r.stderr[-400:])
-    im = Image.open(png).convert("RGB").crop((0, 0, w, h))
-    im.save(out, quality=92)
-    png.unlink()
+    prof = tempfile.mkdtemp(prefix="a8-chrome-")
+    try:
+        png = pathlib.Path(prof) / "shot.png"
+        r = subprocess.run([chrome_bin(), "--headless=new", "--no-sandbox", "--disable-gpu", "--hide-scrollbars",
+                            f"--user-data-dir={prof}", "--no-first-run", "--no-default-browser-check",
+                            "--allow-file-access-from-files", "--force-device-scale-factor=1",
+                            f"--window-size={w},{h}", "--virtual-time-budget=8000", f"--screenshot={png}", url],
+                           capture_output=True, text=True, timeout=120)
+        if not png.exists():
+            sys.exit("render failed: " + r.stderr[-400:])
+        im = Image.open(png).convert("RGB").crop((0, 0, w, h))
+        im.load()
+    finally:
+        shutil.rmtree(prof, ignore_errors=True)
+    tmp = out.with_name(f".{out.stem}.{os.getpid()}{out.suffix or '.jpg'}")
+    im.save(tmp, "JPEG" if out.suffix.lower() in (".jpg", ".jpeg", "") else None, quality=92)
+    os.replace(tmp, out)      # atomic: a second editor rendering the same post never sees half a file
     return im
 
 
@@ -724,6 +799,27 @@ def cmd_check(a):
             f = folder / m["file"]
             if f.exists() and f.stat().st_size > 100 * 2 ** 20:
                 problems.append(f"reel file is {f.stat().st_size // 2 ** 20} MB, keep it under 100 MB")
+    spec = post.get("reel") or {}
+    if spec.get("scenes") and not spec.get("music"):
+        snd = spec.get("sound") or {}
+        if snd.get("file") and (ws / snd["file"]).is_file():
+            rm = next((m for m in post.get("media", []) if m.get("size") == "reel"), {})
+            try:
+                length = float(rm.get("seconds") or _reel_times(spec)[1])
+            except SystemExit:
+                length = 0
+            r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(ws / snd["file"])],
+                               capture_output=True, text=True)
+            try:
+                have = float(r.stdout.strip()) - float(snd.get("start", 0) or 0)
+            except ValueError:
+                have = None
+            if have is not None and length and have < length:
+                notes.append(f"the sound example is shorter than the reel ({have:.1f} s from sound.start, the reel runs {length:.1f} s): "
+                             "the review copy loops it. Fetch a longer example of the sound.")
+        elif not snd.get("own"):
+            problems.append("no sound chosen for this reel: the review copy cannot be made" +
+                            (f" (sound.file {snd['file']} is not in the workspace)" if snd.get("file") else ""))
     for i, sc in enumerate((post.get("reel") or {}).get("scenes", []), 1):
         n = len(str(sc.get("text", "")).split())
         if n > 7:
@@ -820,16 +916,21 @@ def cmd_cropsheet(a):
 
 # ---------------------------------------------------------------- audit bundle
 def cmd_bundle(a):
-    """Everything the builder needs to audit a run, without raw photos, full-size edits or the extra sizes."""
+    """Everything the builder needs to audit a run, without raw originals, extracted uploads (02_Inbox/_unzipped), full-size
+    edits, the extra sizes or render leftovers (a post's _reel/ and src/ scratch folders)."""
     ws = pathlib.Path(a.workspace)
     n = 0
     with zipfile.ZipFile(a.out, "w", zipfile.ZIP_DEFLATED) as z:
         for p in sorted(x for x in ws.rglob("*") if x.is_file()):
             parts = p.relative_to(ws).parts
+            if "raw" in parts[:-1] or "_unzipped" in parts[:-1]:
+                continue
             if parts[0] in ("02_Inbox", "03_Library") and any(d in parts for d in ("raw", "clean", "video", "square", "story")):
                 continue
-            if parts[0] == "04_Posts" and any(d in parts for d in ("square", "story")):
+            if parts[0] == "04_Posts" and any(d in parts[:-1] for d in ("square", "story", "_reel", "src")):
                 continue
+            if parts[0] == "99_Log" and any(d.startswith("_") for d in parts[1:-1]):
+                continue          # frame scratch a `show` left behind
             z.write(p, "workspace/" + "/".join(parts))
             n += 1
         for extra in a.extra or []:
@@ -1014,13 +1115,20 @@ def cmd_setdate(a):
 
 
 def cmd_pack(a):
-    """The workspace as one small file for the next chat: originals left out, library photos resized to what tiles need."""
+    """The workspace as one file for the next chat. What travels: config, calendar, log, every post (its post.json,
+    finished tiles, reel.mp4 and cover), the inbox records and chosen sounds, and the library: cleaned photos resized to
+    2400 px and the library's clips up to 25 MB each, so a later chat can re-cut a reel or re-render a tile.
+    What stays behind: the original uploads (02_Inbox/<event>/<batch>/raw and contact sheets), anything extracted from a
+    zip (02_Inbox/_unzipped, never packed, not even with --full), review copies, render leftovers (_reel/, src/) and look
+    sheets. --full keeps originals, leftovers and full-size library photos (but still not 02_Inbox/_unzipped)."""
     import io
     ws = pathlib.Path(a.workspace)
     n = 0
     with zipfile.ZipFile(a.out, "w", zipfile.ZIP_DEFLATED) as z:
         for p in sorted(x for x in ws.rglob("*") if x.is_file()):
             parts = p.relative_to(ws).parts
+            if parts[0] == "02_Inbox" and len(parts) > 1 and parts[1] == "_unzipped":
+                continue          # an upload's extracted copy: its files are already in a batch's raw folder
             if parts[0] == "02_Inbox" and ("raw" in parts or p.suffix.lower() == ".jpg") and not a.full:
                 continue
             if not a.full and (parts[0] == "99_Log" and "look" in parts or parts[0] == "04_Posts" and
@@ -1044,6 +1152,77 @@ def cmd_pack(a):
         z.writestr("PACKED.json", json.dumps({"skill_version": VERSION, "packed_at": now(), "files": n, "full": bool(a.full)}))
     log(ws, step="pack", files=n)
     print(a.out, n, "files", f"{pathlib.Path(a.out).stat().st_size / 1e6:.1f} MB")
+
+
+def _fully_published(post):
+    pub = post.get("published") or {}
+    chans = post.get("channels") or []
+    return post.get("status") == "posted" or (bool(chans) and all((pub.get(c) or {}).get("state") == "posted" for c in chans))
+
+
+def _finished_files(folder, post, all_sizes=False):
+    """[(flat name, path)] of a post's finished files: what a person uploads, never the post's internals."""
+    out, seen = [], set()
+
+    def add(name, p):
+        if p.is_file() and name not in seen:
+            seen.add(name)
+            out.append((name, p))
+    sizes = ("portrait", "square", "story") if all_sizes else ("portrait",)
+    for m in post.get("media", []):
+        if m.get("size") in sizes:
+            base = pathlib.Path(m["file"]).name
+            add(base if m["size"] == "portrait" else f"{m['size']}-{base}", folder / m["file"])
+    for name in ("linkedin-carousel.pdf", "reel.mp4", "reel-review-with-sound.mp4", "reel-cover.jpg"):
+        add(name, folder / name)
+    for m in post.get("media", []):
+        if m.get("size") == "story-frame":
+            add("stories-" + pathlib.Path(m["file"]).name, folder / m["file"])
+    for name in ("stories-plan.md", "captions-by-channel.md", "posting-sheet.json"):
+        add(name, folder / name)
+    if "captions-by-channel.md" not in seen:
+        add("caption.txt", folder / "caption.txt")     # a post with one caption for every channel
+    return out
+
+
+def cmd_outbox(a):
+    """outbox <ws> <out.zip> [--post P ...] [--all-sizes]: one zip with the finished files of each post, to upload to the
+    shared Drive in one go. Default: every post not yet fully published; --post limits it (give it more than once).
+    Inside: posts/<post folder>/<file> (a draft's folder is "_drafts <post id>"): portrait tiles (NN-name.jpg; with
+    --all-sizes also square-NN-name.jpg and story-NN-name.jpg), linkedin-carousel.pdf, reel.mp4, reel-review-with-sound.mp4,
+    reel-cover.jpg, stories-NN.jpg|mp4 and stories-plan.md, captions-by-channel.md (or caption.txt), posting-sheet.json.
+    At the root: calendar-rows.json and log-rows.json (made fresh, as `calendar` does) and OUTBOX.json."""
+    import contextlib, io
+    ws = pathlib.Path(a.workspace)
+    with contextlib.redirect_stdout(io.StringIO()):
+        cmd_calendar(argparse.Namespace(workspace=str(ws)))
+    if a.post:
+        folders = [post_dir(ws, p) for p in a.post]
+    else:
+        folders = [p.parent for p in sorted((ws / "04_Posts").glob("**/post.json"))
+                   if not _fully_published(jread(p)) and not any(x.startswith("_") and x != "_drafts" for x in p.relative_to(ws / "04_Posts").parts[:-1])]
+    out = pathlib.Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    listing, n = {}, 0
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for folder in dict.fromkeys(folders):
+            post = jread(folder / "post.json")
+            name = f"_drafts {post.get('id') or folder.name}" if folder.parent.name == "_drafts" else folder.name
+            files = _finished_files(folder, post, a.all_sizes)
+            listing[name] = [f for f, _ in files]
+            for f, p in files:
+                comp = zipfile.ZIP_STORED if p.suffix.lower() in (".mp4", ".mov", ".jpg", ".jpeg", ".png", ".pdf") else zipfile.ZIP_DEFLATED
+                z.write(p, f"posts/{name}/{f}", compress_type=comp)
+                n += 1
+        for f in ("calendar-rows.json", "log-rows.json"):
+            if (ws / "01_Calendar" / f).exists():
+                z.write(ws / "01_Calendar" / f, f)
+                n += 1
+        z.writestr("OUTBOX.json", json.dumps({"version": VERSION, "made_at": now(), "posts": listing}, indent=1, ensure_ascii=False))
+        n += 1
+    empty = [k for k, v in listing.items() if not v]
+    log(ws, step="outbox", posts=len(listing), files=n)
+    print(f"{out} {n} files {out.stat().st_size / 1e6:.1f} MB" + (f" | nothing finished yet in: {', '.join(empty)}" if empty else ""))
 
 
 def cmd_unpack(a):
@@ -1120,18 +1299,43 @@ def _raw_file(ws, ev, aid):
     return hits[0] if hits else None
 
 
+def _reel_plan(spec, FPS=30):
+    """Where every scene sits in the reel, in whole frames. Scene boundaries are placed on cumulative time, never on the
+    sum of rounded scene lengths, so nothing drifts however many scenes there are:
+      boundary k = round(T_k * FPS), T_k = sum over the scenes before it of `beats` * reel `beat`, or of `seconds`
+      (a `seconds` scene followed by a fade includes that fade, as before: its span is seconds - fade).
+    A fade is centred on its boundary: the outgoing scene runs fade/2 past it, the incoming one starts fade/2 before it.
+    Returns ([{from, to, hin, hout, frames, join}], total frames). from/to are the boundaries (the scene's on-screen span)."""
+    scenes = spec["scenes"]
+    fade = max(0.0, float(spec.get("fade", 0.35) or 0))
+    beat = float(spec.get("beat") or 0)
+    joins = [None] + ["hard" if sc.get("cut", "fade") == "hard" or fade <= 0 else sc.get("cut", "fade") for sc in scenes[1:]]
+    T, bounds = 0.0, [0]
+    for i, sc in enumerate(scenes):
+        nxt_fade = i + 1 < len(scenes) and joins[i + 1] != "hard"
+        if "beats" in sc:
+            if beat <= 0:
+                sys.exit(f"scene {i + 1} is given in beats, but the reel has no `beat` (seconds per beat, e.g. from `beats`)")
+            T += float(sc["beats"]) * beat
+        else:
+            T += float(sc.get("seconds", 2.5)) - (fade if nxt_fade else 0)
+        bounds.append(int(round(T * FPS)))
+    h = int(round(fade * FPS / 2))
+    plan = []
+    for i in range(len(scenes)):
+        hin = h if i and joins[i] != "hard" else 0
+        hout = h if i + 1 < len(scenes) and joins[i + 1] != "hard" else 0
+        span = bounds[i + 1] - bounds[i]
+        if span < 1 or span < hin + hout:
+            sys.exit(f"scene {i + 1} is {span / FPS:.2f} s on screen, shorter than its fades ({(hin + hout) / FPS:.2f} s): lengthen it or use cut: hard")
+        plan.append({"from": bounds[i], "to": bounds[i + 1], "hin": hin, "hout": hout, "frames": span + hin + hout, "join": joins[i]})
+    return plan, bounds[-1]
+
+
 def _reel_times(spec, durs=None):
-    """Start of each scene in the joined reel (xfade offsets), as cmd_reel places them."""
-    fade = float(spec.get("fade", 0.35))
-    durs = durs or [float(sc.get("seconds", 2.5)) for sc in spec["scenes"]]
-    starts, t = [0.0], 0.0
-    for i in range(1, len(durs)):
-        t += durs[i - 1] - fade
-        if spec["scenes"][i].get("cut", "fade") == "hard":
-            t += fade - 0.04
-        starts.append(round(t, 3))
-    total = starts[-1] + durs[-1]
-    return starts, total
+    """Start of each scene on screen and the reel's length, in seconds (from _reel_plan)."""
+    plan, total = _reel_plan(spec)
+    return [round(p["from"] / 30, 3) for p in plan], total / 30
 
 
 def _reel_sheet(ws, folder, post, out):
@@ -1145,9 +1349,8 @@ def _reel_sheet(ws, folder, post, out):
     if m.get("scenes_at"):
         spans = m["scenes_at"]
     else:
-        starts, total = _reel_times(spec)
-        total = float(probe_video(video).get("seconds") or total)
-        spans = [[starts[i] + (fade if i else 0), starts[i + 1] if i + 1 < len(starts) else total] for i in range(len(starts))]
+        plan, _ = _reel_plan(spec)
+        spans = [[p["from"] / 30, p["to"] / 30] for p in plan]
     total = float(m.get("seconds") or spans[-1][1])
     tmp = out.parent / f"_{folder.name}_frames"
     shutil.rmtree(tmp, ignore_errors=True)
@@ -1362,12 +1565,16 @@ def _ease(t):
     return t * t * t * (t * (6 * t - 15) + 10)   # smootherstep: starts and lands without a jolt
 
 
-def _push_frames(im, n, W, H, focus, zoom, move, settle=0.9):
-    """Frames of an eased push from the widest 9:16 window to one `zoom` times closer, ending on the focus point
-    (move "out" plays it backwards). Sub-pixel windows, so even a 6x push does not shimmer."""
+def _push_frames(im, n, W, H, focus, zoom, move, settle=0.9, zoom_from=1.0):
+    """Frames of an eased push from a 9:16 window `zoom_from` times closer than the widest one (1.0: the whole frame) to one
+    `zoom` times closer, ending on the focus point (move "out" plays it backwards). Sub-pixel windows, so even a 6x push
+    does not shimmer."""
     iw, ih = im.size
     r = W / H
-    cw0, ch0 = (iw, iw / r) if iw / ih < r else (ih * r, ih)
+    cwf = iw if iw / ih < r else ih * r
+    cw0 = cwf / zoom_from
+    ch0 = cw0 / r
+    zoom = zoom / zoom_from          # what is left of the push after the closer start
     fx, fy = focus[0] * iw, focus[1] * ih
 
     def window(cw):
@@ -1457,20 +1664,31 @@ def _normalise(src, out, lufs, total, tp=-1.5, fade_out=0.8):
 
 
 def cmd_reel(a):
-    """post.json `reel`: {scenes: [...], fade: 0.35, keep_audio: false, room_tone: true, sound: {file, start, name}, cover: {...}}.
+    """post.json `reel`: {scenes: [...], fade: 0.35, beat, keep_audio: false, room_tone: true, sound: {file, start, name} or
+    {own: true, why}, cover: {...}}.
+    Timing: every scene takes `seconds` or, when the reel has `beat` (seconds per beat, from `beats`), `beats` (a number of
+    beats). Scene boundaries sit on whole frames at round(cumulative time * 30) / 30, so cuts never drift, with hard cuts
+    (cut: "hard") or fades. A fade is centred on its boundary; a `seconds` scene followed by a fade includes that fade.
+    media.scenes_at gives each scene's [start, end] on screen.
     Each scene is one of
-      {photo: "03_Library/..jpg", seconds, move: in|out|left|right|up|down|still, zoom, focus, kicker, text, accent, text_at, plate}
-         zoom: how much closer the push ends (in/out), 1.1 by default, up to 6. focus: the point it ends on, [x, y] as
+      {photo: "03_Library/..jpg", seconds|beats, move: in|out|left|right|up|down|still, zoom, zoom_from, focus, kicker, text,
+       accent, text_at, plate}
+         zoom: how much closer the push ends (in/out), 1.1 by default, up to 6. zoom_from: how close it starts (default 1.0,
+         the whole frame), so a push can begin already close. focus: the point it ends on, [x, y] as
          fractions of the picture (or "50% 40%"); by default the photo's own focus from the library. Above zoom 1.5 the
          original upload is used when it is larger than the library copy, so the last frame stays sharp.
-      {clip:  "03_Library/../video/x.mp4", start, seconds, focus, speed, sound, volume, kicker, text, accent, text_at, plate}
-      {card:  {template, data}, seconds}        a kit tile in story size, held still (title or end card)
+      {clip:  "03_Library/../video/x.mp4", start, seconds|beats, focus, speed, sound, volume, kicker, text, accent, text_at, plate}
+         a clip that runs out before its scene ends holds its last frame.
+      {card:  {template, data}, seconds|beats}  a kit tile in story size, held still (title or end card)
     Words: text_at is top, middle, bottom or grid (the lower part of what the profile grid shows). plate: true puts a soft
     dark band behind the words. The first scene's words are in place by 0.25 s.
     Sound: clips with sound: true (or keep_audio) keep what the camera heard. A room-tone bed made from those clips' own
     sound runs under the whole reel so photo scenes never drop to silence (room_tone: false turns it off); the track is
-    normalised once to about -20 LUFS. No music is ever put in reel.mp4. With sound.file, reel-review-with-sound.mp4 has the
-    song from sound.start with the event sound 12 dB under it, at about -14 LUFS.
+    normalised once to about -20 LUFS. No music is ever put in reel.mp4, and no made-up music anywhere. With sound.file,
+    reel-review-with-sound.mp4 has the song from sound.start with the event sound 12 dB under it, at about -14 LUFS; when the
+    song runs out before the reel, the part from sound.start is looped with crossfades (and `check` says to fetch a longer
+    one). With sound.own: true (and why), the reel runs on its own event sound by decision, and reel-review-with-sound.mp4 is
+    a copy of reel.mp4. With neither, only reel.mp4 is made.
     Cover: {photo|at|card, focus, kicker, text, accent, text_at (default grid), plate (default true)}.
     Output: reel.mp4 (1080x1920, 30 fps), reel-cover.jpg, reel-cover-grid.jpg and reel-frames.jpg (0.3 s, then the start,
     middle and end of every scene)."""
@@ -1487,15 +1705,18 @@ def cmd_reel(a):
     tmp.mkdir(parents=True)
     grade = "eq=contrast=1.06:saturation=1.10:gamma=1.02,unsharp=5:5:0.5"
 
-    def words_in(first):
-        # words fade in and rise once, no bounce (the kit's motion rule); on the opening scene they are in place by 0.25 s
-        st, d = (0.0, 0.25) if first else (0.15, 0.45)
+    def words_in(first, lead=0.0):
+        # words fade in and rise once, no bounce (the kit's motion rule); on the opening scene they are in place by 0.25 s.
+        # lead: the part of the segment that plays under the incoming fade, before the scene's own start
+        st, d = (0.0, 0.25) if first else (round(lead + 0.15, 3), 0.45)
         return (f"[1:v]format=rgba,fade=t=in:st={st}:d={d}:alpha=1[tx];[v][tx]overlay=x=0:"
                 f"y='36*pow(1-min(1\\,max(0\\,(t-{st})/{d}))\\,3)':eval=frame,format=yuv420p")
+    plan, total_frames = _reel_plan(spec, FPS)
     segs, durs = [], []
     for i, sc in enumerate(spec["scenes"]):
-        dur = float(sc.get("seconds", 2.5))
-        seg, n = tmp / f"s{i:02d}.mp4", int(round(dur * FPS))
+        n = plan[i]["frames"]
+        dur, lead = n / FPS, plan[i]["hin"] / FPS
+        seg = tmp / f"s{i:02d}.mp4"
         asset, ev = _library_asset(ws, sc.get("photo") or sc.get("clip") or "")
         fx, fy = _fxy(sc.get("focus"), asset.get("focus") if "photo" in sc and asset.get("focus") else [0.5, 0.45])
         if "card" in sc:
@@ -1505,7 +1726,8 @@ def cmd_reel(a):
                 if isinstance(v, str) and v.lower().endswith(IMG_EXT) and "://" not in v:
                     data[k] = next(((b / v).resolve().as_uri() for b in (ws, kit) if (b / v).exists()), v)
             chrome_shot(kit / "templates" / f"{sc['card']['template']}.html", "story", data, png, sc["card"].get("theme", ""))
-            _ff(["-loop", "1", "-t", f"{dur}", "-i", str(png), "-vf", f"scale={W}:{H},format=yuv420p", "-r", str(FPS), "-c:v", "libx264", "-crf", "18", str(seg)])
+            _ff(["-loop", "1", "-framerate", str(FPS), "-i", str(png), "-vf", f"scale={W}:{H},format=yuv420p", "-r", str(FPS),
+                 "-frames:v", str(n), "-c:v", "libx264", "-crf", "18", str(seg)])
         else:
             overlay = tmp / f"s{i:02d}.png"
             _text_layer(kit, W, H, sc, accent).save(overlay)
@@ -1513,8 +1735,9 @@ def cmd_reel(a):
                 src = ws / sc["photo"]
                 mv = sc.get("move", "in")
                 zoom = min(6.0, max(1.0, float(sc.get("zoom", 1.10))))
+                zoom_from = min(6.0, max(1.0, float(sc.get("zoom_from", 1.0))))
                 if mv in ("in", "out"):
-                    if zoom > 1.5 and asset.get("batch") and ev:
+                    if max(zoom, zoom_from) > 1.5 and asset.get("batch") and ev:
                         raw = _raw_file(ws, ev, asset["id"])
                         if raw and raw.suffix.lower() in PHOTO:
                             with Image.open(raw) as r0, Image.open(src) as c0:
@@ -1523,14 +1746,14 @@ def cmd_reel(a):
                     im = ImageOps.exif_transpose(Image.open(src)).convert("RGB")
                     r = W / H
                     ch0 = im.width / r if im.width / im.height < r else im.height
-                    k = H * zoom * 1.05 / ch0   # no more pixels than the closest frame needs
+                    k = H * max(zoom, zoom_from) * 1.05 / ch0   # no more pixels than the closest frame needs
                     if k < 1:
                         im = im.resize((max(W, int(im.width * k)), max(H, int(im.height * k))), Image.LANCZOS)
                     if src != ws / sc["photo"]:
                         im = auto_tone(im)   # the original gets the same clean-up as the library copy
-                    _ff_pipe(["-loop", "1", "-i", str(overlay), "-filter_complex", f"[0:v]{grade}[v];{words_in(i == 0)}",
+                    _ff_pipe(["-loop", "1", "-i", str(overlay), "-filter_complex", f"[0:v]{grade}[v];{words_in(i == 0, lead)}",
                               "-frames:v", str(n), "-c:v", "libx264", "-crf", "17", str(seg)],
-                             _push_frames(im, n, W, H, [fx, fy], zoom, mv), W, H, FPS)
+                             _push_frames(im, n, W, H, [fx, fy], zoom, mv, zoom_from=zoom_from), W, H, FPS)
                 else:
                     im = ImageOps.exif_transpose(Image.open(src)).convert("RGB")
                     # cut a 9:16 window around the focus, a little larger than needed so the move has room
@@ -1548,42 +1771,42 @@ def cmd_reel(a):
                           "up": f"z='{1 + z}':x='{cx}':y='(ih-ih/zoom)-(ih-ih/zoom)*on/{n}'", "down": f"z='{1 + z}':x='{cx}':y='(ih-ih/zoom)*on/{n}'",
                           "still": f"z='1':x='0':y='0'"}.get(mv) or sys.exit(f"scene {i + 1}: move must be in, out, left, right, up, down or still")
                     _ff(["-loop", "1", "-i", str(still), "-loop", "1", "-i", str(overlay), "-filter_complex",
-                         f"[0:v]zoompan={zp}:d={n}:s={W}x{H}:fps={FPS},{grade}[v];{words_in(i == 0)}",
+                         f"[0:v]zoompan={zp}:d={n}:s={W}x{H}:fps={FPS},{grade}[v];{words_in(i == 0, lead)}",
                          "-frames:v", str(n), "-c:v", "libx264", "-crf", "18", str(seg)])
             else:
                 src, sp = ws / sc["clip"], float(sc.get("speed", 1))
-                _ff(["-ss", str(sc.get("start", 0)), "-t", f"{dur * sp}", "-i", str(src), "-loop", "1", "-i", str(overlay), "-filter_complex",
+                # exactly n frames: a clip that runs out holds its last frame instead of shortening the scene
+                _ff(["-ss", str(sc.get("start", 0)), "-t", f"{dur * sp + 0.2:.3f}", "-i", str(src), "-loop", "1", "-i", str(overlay), "-filter_complex",
                      f"[0:v]setpts=PTS/{sp},fps={FPS},scale={W}:{H}:force_original_aspect_ratio=increase,"
-                     f"crop={W}:{H}:(iw-{W})*{fx}:(ih-{H})*{fy},{grade}[v];{words_in(i == 0)}",
-                     "-an", "-t", f"{dur}", "-c:v", "libx264", "-crf", "18", str(seg)])
+                     f"crop={W}:{H}:(iw-{W})*{fx}:(ih-{H})*{fy},tpad=stop_mode=clone:stop_duration={dur + 1:.3f},{grade}[v];{words_in(i == 0, lead)}",
+                     "-an", "-frames:v", str(n), "-c:v", "libx264", "-crf", "18", str(seg)])
         segs.append(seg)
-        # exact length (probe_video rounds to 0.1 s, which drifts the cuts off the beat)
-        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(seg)], capture_output=True, text=True)
-        try:
-            durs.append(min(n / FPS, float(r.stdout.strip())))
-        except ValueError:
-            durs.append(n / FPS)
-    fade = float(spec.get("fade", 0.35))
+        durs.append(dur)
     out = folder / "reel.mp4"
-    starts = [0.0]
+    # where each segment begins in the reel (its fade lead-in included), and the reel's exact length
+    starts = [(p["from"] - p["hin"]) / FPS for p in plan]
+    total = total_frames / FPS
     if len(segs) == 1:
         shutil.copy(segs[0], tmp / "joined.mp4")
     else:
-        inputs, chain, last, t = [], [], "[0:v]", 0.0
-        for seg in segs:
+        # hard cuts are plain joins (no frame lost); fades are dissolves centred on the boundary. Every stream is
+        # renumbered frame by frame, so the boundaries land on exactly the frames _reel_plan gives.
+        inputs, chain = [], []
+        for i, seg in enumerate(segs):
             inputs += ["-i", str(seg)]
+            chain.append(f"[{i}:v]settb=1/{FPS},setpts=N[a{i}]")
+        last = "[a0]"
         for i in range(1, len(segs)):
-            t += durs[i - 1] - fade
-            kind = spec["scenes"][i].get("cut", "fade")
+            kind = plan[i]["join"]
             if kind == "hard":
-                t += fade - 0.04
-                chain.append(f"{last}[{i}:v]xfade=transition=fade:duration=0.04:offset={t:.3f}[x{i}]")
+                chain.append(f"{last}[a{i}]concat=n=2:v=1:a=0,settb=1/{FPS},setpts=N[x{i}]")
             else:
-                chain.append(f"{last}[{i}:v]xfade=transition={kind}:duration={fade}:offset={t:.3f}[x{i}]")
-            starts.append(t)
+                off = (plan[i]["from"] - plan[i]["hin"]) / FPS
+                chain.append(f"{last}[a{i}]xfade=transition={kind}:duration={2 * plan[i]['hin'] / FPS:.6f}:offset={off:.6f},"
+                             f"settb=1/{FPS},setpts=N[x{i}]")
             last = f"[x{i}]"
-        _ff([*inputs, "-filter_complex", ";".join(chain), "-map", last, "-c:v", "libx264", "-crf", "19", "-pix_fmt", "yuv420p", str(tmp / "joined.mp4")])
-    total = float(probe_video(tmp / "joined.mp4").get("seconds") or sum(durs))
+        _ff([*inputs, "-filter_complex", ";".join(chain), "-map", last, "-frames:v", str(total_frames), "-r", str(FPS),
+             "-c:v", "libx264", "-crf", "19", "-pix_fmt", "yuv420p", str(tmp / "joined.mp4")])
     # The event's own sound. Clip scenes with "sound": true (or reel keep_audio) keep what the camera heard, placed where the
     # scene plays, at a moderate level; under the whole reel runs a room-tone bed made from those same clips (crossfaded,
     # looped, filtered, low), so photo scenes are never dead air. One loudness for the whole track. Never music.
@@ -1595,7 +1818,7 @@ def cmd_reel(a):
         mix = np.zeros((N, 2), np.float32)
         for i in kept:
             sc = spec["scenes"][i]
-            seglen = max(0.05, (starts[i + 1] + fade if i + 1 < len(starts) else total) - starts[i])
+            seglen = max(0.05, durs[i])
             sp = float(sc.get("speed", 1))
             tempo = f"atempo={min(2.0, max(0.5, sp))}" if sp != 1 else ""
             x = _pcm(ws / sc["clip"], sc.get("start", 0), seglen * sp + 0.2, tempo)[: int(seglen * SR)]
@@ -1642,14 +1865,25 @@ def cmd_reel(a):
     else:
         _ff(["-i", str(tmp / "joined.mp4"), "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-shortest", "-c:v", "copy",
              "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(out)])
-    review = None
+    review, looped, no_review = None, False, ""
     sound = spec.get("sound") or {}
+    for stale in ("reel-review-with-music.mp4", "reel-review-with-sound.mp4"):   # never leave an old review copy behind
+        (folder / stale).unlink(missing_ok=True)
     if not music and sound.get("file") and (ws / sound["file"]).exists():
         # the review copy: the chosen song from its start point, the event sound about 12 dB under it, about -14 LUFS
         review = folder / "reel-review-with-sound.mp4"
         song = tmp / "song.wav"
-        _ff(["-ss", str(sound.get("start", 0)), "-t", f"{total:.3f}", "-i", str(ws / sound["file"]), "-vn", "-af", "apad",
-             "-t", f"{total:.3f}", "-ar", str(SR), "-ac", "2", str(song)])
+        N = int(round(total * SR))
+        x = _pcm(ws / sound["file"], float(sound.get("start", 0) or 0))
+        if not len(x):
+            sys.exit(f"sound.file {sound['file']} has no sound after start {sound.get('start', 0)} s")
+        if len(x) < N:
+            # the example is shorter than the reel: loop the part from `start`, with crossfades, rather than go silent
+            looped, unit = True, x
+            xf = min(int(0.5 * SR), len(unit) // 4)
+            while len(x) < N:
+                x = _xfade_join([x, unit], xf)
+        _write_wav(x[:N], song)
         li = float(_loudness(song).get("input_i") or -14)
         parts = [f"[0:a]volume={-14 - li:.2f}dB[s]"]
         if own:
@@ -1662,29 +1896,30 @@ def cmd_reel(a):
         _normalise(tmp / "review_raw.wav", tmp / "review.wav", -14, total, tp=-1.0, fade_out=0.8)
         _ff(["-i", str(tmp / "joined.mp4"), "-i", str(tmp / "review.wav"), "-map", "0:v", "-map", "1:a", "-t", f"{total}",
              "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(review)])
-    elif not music and spec.get("review_music", True):
-        try:
-            bpm = float(spec.get("bpm", 110))
-            wav = tmp / "bed.wav"
-            subprocess.run([sys.executable, str(SKILL / "scripts" / "music_bed.py"), str(wav), "--bpm", str(bpm), "--seconds", f"{total + 0.5:.1f}",
-                            "--style", spec.get("bed", "warm")], check=True, capture_output=True, timeout=120)
-            review = folder / "reel-review-with-music.mp4"
-            _ff(["-i", str(tmp / "joined.mp4"), "-i", str(wav), "-map", "0:v", "-map", "1:a", "-shortest", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", str(review)])
-        except Exception as e:
-            review = None
-            print("no review copy with music:", str(e)[:120], file=sys.stderr)
+        if looped:
+            print(f"the sound runs out before the reel ends ({sound['file']} from {sound.get('start', 0)} s is shorter than "
+                  f"{total:.1f} s): the review copy loops it. Fetch a longer example.", file=sys.stderr)
+    elif not music and sound.get("own"):
+        # the reel runs on its own event sound by decision: the review copy is the reel itself, so there are still two files
+        review = folder / "reel-review-with-sound.mp4"
+        shutil.copy(out, review)
+    elif not music:
+        no_review = ("only reel.mp4 was made: no sound is chosen for this reel (reel.sound.file), so there is no review copy. "
+                     "Choose a sound, or set reel.sound.own: true with a why if the reel runs on its own sound.")
+        if sound.get("file"):
+            no_review = f"only reel.mp4 was made: the chosen sound {sound['file']} is not in the workspace, so there is no review copy."
+        print(no_review, file=sys.stderr)
     # frames to look at: 0.3 s (what a scroller sees first), then the start, middle and end of every scene
     shots, spans = [], []
     f03 = tmp / "f_open.jpg"
     _ff(["-ss", "0.30", "-i", str(out), "-frames:v", "1", "-vf", "scale=360:-1", str(f03)])
     shots.append(("0.3s first look", f03))
-    for i in range(len(durs)):
-        t0 = starts[i] + (fade if i else 0)
-        t1 = starts[i + 1] if i + 1 < len(starts) else total
+    for i, p in enumerate(plan):
+        t0, t1 = p["from"] / FPS, p["to"] / FPS        # the scene's own span on screen (a fade is centred on t0)
         spans.append([round(t0, 3), round(t1, 3)])
         for frac, tag in ((0.1, "start"), (0.5, "middle"), (0.9, "end")):
             f = tmp / f"f{i:02d}{tag}.jpg"
-            _ff(["-ss", f"{min(total - 0.05, t0 + (t1 - t0) * frac):.2f}", "-i", str(out), "-frames:v", "1", "-vf", "scale=360:-1", str(f)])
+            _ff(["-ss", f"{min(total - 0.05, t0 + (t1 - t0) * frac):.3f}", "-i", str(out), "-frames:v", "1", "-vf", "scale=360:-1", str(f)])
             shots.append((f"scene {i + 1} {tag} {t0 + (t1 - t0) * frac:.1f}s", f))
     # the cover: a designed one when the director wrote `cover` (a card, or a photo or frame with a few words), else a frame
     cov, cover_file = spec.get("cover") or {}, folder / "reel-cover.jpg"
@@ -1717,12 +1952,15 @@ def cmd_reel(a):
     _sheet(shots, folder / "reel-frames.jpg", cell=360, cols=6)
     shutil.rmtree(tmp, ignore_errors=True)
     post["media"] = [m for m in post.get("media", []) if not m["file"].startswith("reel")] + [
-        {"file": "reel.mp4", "size": "reel", "w": W, "h": H, "seconds": round(total, 2), "has_music": bool(music),
-         "has_event_sound": bool(own), "room_tone": bed_used, "scenes_at": spans},
+        {"file": "reel.mp4", "size": "reel", "w": W, "h": H, "fps": FPS, "seconds": round(total, 3), "frames": total_frames,
+         "has_music": bool(music), "has_event_sound": bool(own), "room_tone": bed_used, "scenes_at": spans,
+         **({"beat": float(spec["beat"])} if spec.get("beat") else {})},
         {"file": "reel-cover.jpg", "size": "reel-cover", "w": W, "h": H}] + (
-        [{"file": review.name, "size": "reel-review", "note": ("the chosen sound over the cut, for review only: never post this copy"
-                                                              if review.name.endswith("-with-sound.mp4") else
-                                                              "placeholder track, for judging the edit only: never post this copy")}] if review else [])
+        [{"file": review.name, "size": "reel-review", **(
+            {"sound": "own", "why": sound.get("why", ""),
+             "note": "the reel runs on its own event sound by decision: this copy is reel.mp4 itself"} if sound.get("own") and not sound.get("file") else
+            {"sound": sound.get("name") or sound.get("file"), "looped": looped,
+             "note": "the chosen sound over the cut, for review only: never post this copy"})}] if review else [])
     post["format"] = "reel"
     post["check"] = {}
     _reopen(post)
@@ -1739,8 +1977,11 @@ def cmd_reel(a):
                     x["used_in"].append(post["id"])
             jwrite(mp, man)
     log(ws, step="reel", post=post["id"], seconds=round(total, 2))
-    print(json.dumps({"post": post["id"], "reel": "reel.mp4", "seconds": round(total, 2), "event_sound": bool(own),
-                      "room_tone": bed_used, "look_at": "reel-frames.jpg"}))
+    print(json.dumps({"post": post["id"], "reel": "reel.mp4", "seconds": round(total, 3), "event_sound": bool(own),
+                      "room_tone": bed_used, "review_copy": review.name if review else None,
+                      **({"sound_looped": True} if looped else {}), "look_at": "reel-frames.jpg"}))
+    if no_review:
+        print(no_review)
 
 
 def cmd_stories(a):
@@ -1906,7 +2147,8 @@ def cmd_beats(a):
            "loudness_by_second": [round(float(v), 3) for v in energy[:40]],
            "loudest_second": int(np.argmax(energy)),
            "how_to_use": "With cuts every N beats, give each scene seconds = N * beat_seconds + fade, and set fade to at most half a beat. "
-                         "Start the sound at a bar start; put the strongest picture on the loudest second."}
+                         "Start the sound at a bar start; put the strongest picture on the loudest second. "
+                         "Or give the reel `beat` (= beat_seconds) and each scene `beats` (a number): every cut then lands on the grid."}
     if src.suffix.lower() in VIDEO:
         r = subprocess.run(["ffmpeg", "-i", str(src), "-t", "90", "-vf", "select='gt(scene,0.3)',showinfo", "-f", "null", "-"], capture_output=True, text=True)
         cuts = [round(float(m), 2) for m in re.findall(r"pts_time:([0-9.]+)", r.stderr)]
@@ -2035,19 +2277,69 @@ def cmd_publish(a):
 
 
 def cmd_note(a):
-    """The director's own line in the log: kind is request, proposal, decision, sound, brief, check, approval, feedback, posted, problem or learning."""
+    """The director's own line in the log: kind is request, proposal, decision, sound, brief, go_ahead, check, approval,
+    feedback, posted, problem or learning.
+    go_ahead: the person said to make the set ("make the set", "go ahead"). It starts the work; it is not an approval of
+    any post, and nothing can be posted on it."""
     log(a.workspace, step="note", kind=a.kind, text=a.text, post=a.post, by=a.by)
     print("noted")
 
 
+def _put(f, url):
+    import mimetypes, urllib.request
+    f = pathlib.Path(f)
+    mt = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+    req = urllib.request.Request(url, data=f.read_bytes(), method="PUT", headers={"Content-Type": mt})
+    with urllib.request.urlopen(req, timeout=600) as r:
+        return {"sent": f.name, "bytes": f.stat().st_size, "mimetype": mt, "status": r.status}
+
+
 def cmd_push(a):
     """Send one file to an upload link from scripts/bridge.py, so the connector's tools can use it."""
-    import mimetypes, urllib.request
-    f = pathlib.Path(a.file)
-    mt = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
-    req = urllib.request.Request(a.put_url, data=f.read_bytes(), method="PUT", headers={"Content-Type": mt})
-    with urllib.request.urlopen(req, timeout=600) as r:
-        print(json.dumps({"sent": f.name, "bytes": f.stat().st_size, "mimetype": mt, "status": r.status}))
+    print(json.dumps(_put(a.file, a.put_url)))
+
+
+def cmd_pushall(a):
+    """pushall <links.json | https url of it> NAME=PATH ...: send several files to their upload links in one go.
+    The links file maps each name to its upload link: {"reel": "https://...", "cover": {"put_url": "https://..."}}.
+    Prints one line per file; a file that fails does not stop the others, and the command fails at the end if any did."""
+    import urllib.request
+    src = a.links
+    if re.match(r"^https://", src):
+        with urllib.request.urlopen(src, timeout=120) as r:
+            links = json.loads(r.read().decode("utf-8"))
+    elif pathlib.Path(src).is_file():
+        links = jread(src)
+    else:
+        sys.exit(f"{src}: give a links .json file, or an https link to one")
+    if isinstance(links, list):   # bridge.py's own answer: [{"key", "put_url"}, ...] or with "name"
+        links = {x.get("name") or x.get("key"): x for x in links if isinstance(x, dict)}
+    if not isinstance(links, dict):
+        sys.exit("the links file must map each name to its upload link")
+    failed = 0
+    for pair in a.files:
+        name, sep, path = pair.partition("=")
+        if not sep or not name or not path:
+            print(json.dumps({"item": pair, "error": "write each file as NAME=PATH"}))
+            failed += 1
+            continue
+        link = links.get(name)
+        url = link.get("put_url") if isinstance(link, dict) else link
+        if not url:
+            print(json.dumps({"name": name, "error": "no upload link with this name in the links file"}))
+            failed += 1
+            continue
+        if not pathlib.Path(path).is_file():
+            print(json.dumps({"name": name, "error": f"no such file: {path}"}))
+            failed += 1
+            continue
+        try:
+            print(json.dumps({"name": name, **_put(path, url)}), flush=True)
+        except Exception as e:
+            print(json.dumps({"name": name, "file": path, "error": str(e)[:200]}), flush=True)
+            failed += 1
+    if failed:
+        sys.exit(f"{failed} of {len(a.files)} files were not sent")
 
 
 def cmd_pull(a):
@@ -2075,6 +2367,7 @@ def main():
     P("init", cmd_init, "workspace")
     P("push", cmd_push, "file", "put_url")
     P("pull", cmd_pull, "get_url", "out")
+    P("pushall", cmd_pushall, "links", ("files", {"nargs": "+", "metavar": "NAME=PATH"}))
     P("summary", cmd_summary, "workspace", O("--month"))
     P("intake", cmd_intake, "workspace", "files", O("--event"), O("--by"), O("--note"))
     P("sheets", cmd_sheets, "workspace", "event", "batch")
@@ -2108,6 +2401,8 @@ def main():
     P("show", cmd_show, "workspace", O("--post"), O("--unused"), O("--photo"), O("--box", help="x,y,w,h as fractions 0 to 1 of the picture"), O("--clip"),
       ("--every", {"type": float, "default": 0, "help": "seconds between clip frames"}),
       O("--sizes", default="portrait"))
+    P("outbox", cmd_outbox, "workspace", "out", ("--post", {"action": "append", "default": []}),
+      ("--all-sizes", {"dest": "all_sizes", "action": "store_true"}))
     P("unpack", cmd_unpack, "zip", "workspace", ("--force", {"action": "store_true"}))
     P("reel", cmd_reel, "workspace", "post")
     P("stories", cmd_stories, "workspace", "post")
@@ -2115,7 +2410,8 @@ def main():
     P("calendar", cmd_calendar, "workspace")
     P("publish", cmd_publish, "workspace", "post", O("--done"), O("--url"), O("--state", default="posted"), O("--by", default="agent"), O("--start"),
       ("--preview", {"action": "store_true"}))
-    P("note", cmd_note, "workspace", "kind", "text", O("--post"), O("--by", default="agent"))
+    P("note", cmd_note, "workspace", ("kind", {"help": "request, proposal, decision, sound, brief, go_ahead, check, approval, feedback, posted, problem or learning"}),
+      "text", O("--post"), O("--by", default="agent"))
     a = ap.parse_args()
     if getattr(a, "workspace", ""):  # every path below is built from this: make it absolute so ffmpeg lists, file URIs and cwd changes all agree
         a.workspace = str(pathlib.Path(a.workspace).resolve())
