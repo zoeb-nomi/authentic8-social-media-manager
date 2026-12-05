@@ -37,7 +37,7 @@ Show a plan and wait for a yes when the job is large or the direction is unclear
 
 `intake` the files (no event name needed yet). It sets aside blurred, tiny and duplicate files and pairs Live Photo clips with their stills; those short clips are kept as motion for reels.
 
-Then look. Open every contact sheet. For each usable photo write `people`, `scene`, `tags`, `quality_note`, `best_for`, a `subject_box` [x, y, w, h as fractions] around what the photo is about, and `is_document: true` for certificates, banners and screens. Apply with `tag`. Your eyes set the subject; the script's face boxes are a rough first guess. To read small text use `show --photo <event>/<id> --box x,y,w,h`.
+Then look. Open every contact sheet, and `show --clip` for each video so you know what footage you have (describe each with `tag` like a photo). For each usable photo write `people`, `scene`, `tags`, `quality_note`, `best_for`, a `subject_box` [x, y, w, h as fractions] around what the photo is about, and `is_document: true` for certificates, banners and screens. Apply with `tag`. Your eyes set the subject; the script's face boxes are a rough first guess. To read small text use `show --photo <event>/<id> --box x,y,w,h`.
 
 Create the event record with `event --rename <slug> --name .. --date .. --organiser .. --kit ..` and record what you learn as facts: `fact --text ".." --source photo:<id>` (or `person`, `kit`, `web:<url>`). Take names, dates, venues and roles only from what a person said or what a photo or the kit shows. Then `finish` builds the cleaned library.
 
@@ -80,6 +80,8 @@ A reel is a `reel` section in the post: an ordered list of scenes, rendered by `
 - `{"clip": "03_Library/<event>/video/010.mp4", "start": 0, "seconds": 2, "speed": 1, "text": ".."}`: a piece of real footage, cropped to fill, lightly graded.
 - `{"card": {"template": "a8-statement", "data": {...}}, "seconds": 2.5}`: a kit tile held still, for a title or the closing ask.
 - `"cut": "hard"` on a scene cuts to it instead of fading. `"music": "<path in workspace>"` adds a track the team supplied.
+
+Watch footage before you cut it: `show --clip <event>/<id>` lays a clip out as timed frames, so you can choose the `start` and `seconds` of the best moment and where the subject sits (`focus`). A long clip can give several scenes. Videos are listed by `window` and in the event's manifest.
 
 Direct it like an editor. Open on the strongest moving or most surprising image with the hook on screen in the first second. One idea per scene, six words or fewer on screen, 1.5 to 3 seconds each, 8 to 20 seconds in all. Prefer real clips; use stills where there is no footage, and vary the move. Hard cuts for energy, fades for a calm piece. End on a card with the ask. Reels are made silent unless the team supplied music: tell the person to add a track from Instagram's own library when posting, since that is licensed and we cannot attach one. Write the caption and alt text as for any post.
 

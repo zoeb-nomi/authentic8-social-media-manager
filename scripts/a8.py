@@ -15,7 +15,7 @@ Every command reads and writes plain files inside the workspace, so any step can
   fact      <ws> <event> --text ".." --source "photo:ID | person | kit | web:URL"
   finish    <ws> <event> <batch> [--force]         clean, crop, build the library
   cropsheet <ws> <event> [--all]                   the crops on one sheet
-  show      <ws> --post P [--sizes ..] | --unused EVENT | --photo EVENT/ID [--box x,y,w,h]
+  show      <ws> --post P [--sizes ..] | --unused EVENT | --photo EVENT/ID [--box x,y,w,h] | --clip EVENT/ID
   slot      <ws> --when "YYYY-MM-DD HH:MM" ...     add a calendar slot
   newpost   <ws> --slug .. [--when ".."] [--event ..] [--test]
   setdate   <ws> <post> --when ".." [--slot ID]    give a post its posting time (moves the folder)
@@ -990,8 +990,25 @@ def cmd_show(a):
         out.mkdir(parents=True, exist_ok=True)
         im.save(out / f"{ev}_{aid}{'_part' if a.box else ''}.jpg", quality=92)
         print(out / f"{ev}_{aid}{'_part' if a.box else ''}.jpg")
+    elif a.clip:
+        ev, aid = a.clip.split("/")
+        man = jread(ws / "03_Library" / ev / "manifest.json")
+        x = next(x for x in man["assets"] if x["id"] == aid)
+        src = ws / "03_Library" / ev / x["file"]
+        secs = float(probe_video(src).get("seconds") or 1)
+        n = int(min(24, max(6, secs / max(0.25, a.every)))) if a.every else 12
+        tmp = out / f"_{aid}"
+        tmp.mkdir(parents=True, exist_ok=True)
+        shots = []
+        for i in range(n):
+            t = secs * (i + 0.5) / n
+            f = tmp / f"{i:02d}.jpg"
+            _ff(["-ss", f"{t:.2f}", "-i", str(src), "-frames:v", "1", "-vf", "scale=-2:640", str(f)])
+            shots.append((f"{t:.1f}s", f))
+        _sheet(shots, out / f"{ev}_{aid}_clip.jpg", cell=360, cols=6)
+        shutil.rmtree(tmp, ignore_errors=True)
     else:
-        sys.exit("give --post, --unused or --photo")
+        sys.exit("give --post, --unused, --photo or --clip")
 
 # ---------------------------------------------------------------- milestone 3: reels
 def _ff(args):
@@ -1234,7 +1251,8 @@ def main():
     P("setdate", cmd_setdate, "workspace", "post", ("--when", {"required": True}), O("--slot"), O("--by", default="agent"))
     P("pack", cmd_pack, "workspace", "out", ("--full", {"action": "store_true"}), ("--max-side", {"dest": "max_side", "type": int, "default": 2400}),
       ("--max-video-mb", {"dest": "max_video_mb", "type": float, "default": 25}))
-    P("show", cmd_show, "workspace", O("--post"), O("--unused"), O("--photo"), O("--box"), O("--sizes", default="portrait"))
+    P("show", cmd_show, "workspace", O("--post"), O("--unused"), O("--photo"), O("--box"), O("--clip"), ("--every", {"type": float, "default": 0}),
+      O("--sizes", default="portrait"))
     P("unpack", cmd_unpack, "zip", "workspace", ("--force", {"action": "store_true"}))
     P("reel", cmd_reel, "workspace", "post")
     a = ap.parse_args()
