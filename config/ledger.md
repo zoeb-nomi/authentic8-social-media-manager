@@ -1,27 +1,53 @@
-# Learnings ledger: what we already know about each channel
+# Learnings ledger: what we know about each channel
 
 Read this before any research. If an entry answers the question and is not past its review date, use it and do not pay to find it out again.
-Add or change an entry only when new evidence says so, and keep the evidence line. One entry per learning. Newest evidence wins.
+Two kinds of evidence: **ours** (measured on peers or our own account) and **baseline** (published studies and platform statements, checked 5 Dec 2026). Ours wins when the two disagree.
+Change an entry only when new evidence says so, and keep the evidence line. Review everything here after 2027-01-05.
 
-Format: learning | evidence | first seen | last confirmed | review after
+## Instagram: feed and carousels
+- Carousels are the strongest feed format for small brand accounts. | ours: carousel 2.19x an account's normal, image 1.25x (95 posts, 5 peers, Dec 2026). baseline: accounts with 1 to 5K followers get about 993 views per carousel, 580 per reel, 417 per image (Socialinsider 2026).
+- Posts shared as a collab run about twice normal. | ours: 2.17x across 26 collab posts. | A collab is an invitation the partner must accept in the app: recommend it to the person, never write it into the post.
+- Hashtags do not help reach. Use none unless one specific event tag is in real use. Never more than five. | ours: 1.06x with, 0.97x without. baseline: Instagram's head says hashtags do not help reach; words in the caption and profile matter more (via Buffer, Oct 2026).
+- What Instagram ranks on: watch time, likes per reach, and sends per reach. Sends matter most for reaching people who do not follow us. So make things people forward: a result, a named person, something useful. | baseline: Mosseri, Jan 2025.
+- Result-first openings win. | ours: champion and finalist announcements were the biggest outliers (10.3x, 7.6x).
+- A throwback alone does not lift. Tie it to a result or an object. | ours: one post at 0.8x, weak.
+- Consistency beats volume: a rhythm we can keep, about three good posts a week. | baseline: steady posters get about 5x the engagement per post (Buffer 2026).
+- Original work is favoured, and reposted or aggregated content loses recommendation. | baseline: Instagram, from April 2026.
 
-## Instagram
-- Posts shared as a collab with another account run about twice the account's normal. | 26 collab posts across 5 peers at a median 2.17x (5 Dec 2026, karnataka-judo run); 2.15x in the builder's pass over 14 accounts the same day | 2026-12-05 | 2026-12-05 | 2027-01-05
-  How to use: a collab is an invitation the partner must accept in Instagram. It is a person's decision at posting time, after the partner has said yes privately. Never write "in collaboration with" on a tile or in a caption. Crediting the organiser by name or logo is always fine.
-- Hashtags make no measurable difference for event posts of this kind. Use none unless research for a specific event finds a tag that two or more peers use and that does at least as well as no tag. | 1.06x with, 0.97x without (214 posts); 1.28x against 1.03x in a second pass, but no shared relevant tag | 2026-12-05 | 2026-12-05 | 2027-01-05
-- Carousels beat single images, and reels do not beat either on likes and comments for these accounts. | carousel 2.19x, image 1.25x, reel 0.97x (95 posts, 5 peers) | 2026-12-05 | 2026-12-05 | 2027-01-05
-  Note: reels reach non-followers, which likes and comments do not show. For a 46-follower account that reach may matter more than this number.
-- Result-first openings win: the winner or the outcome in the first few words, then the story. Champion and finalist announcements were the biggest outliers. | worldcoffeechampionships 10.3x, prokabaddi 7.6x, procamintl athlete stories 4 to 6x | 2026-12-05 | 2026-12-05 | 2027-01-05
-- A throwback on its own does not lift. Tie it to a result or an object. | one post at 0.8x, weak | 2026-12-05 | 2026-12-05 | 2027-01-05
+## Instagram: reels
+- Reels reach the most people who do not follow us, even though they earn fewer likes per view. For a small account, reach is the point. | baseline: about 36% more reach than carousels (Buffer, 4M posts). ours: reel 0.97x on likes and comments.
+- Length: 15 to 60 seconds is Instagram's own stated sweet spot, 3 to 15 seconds for a trend. | baseline: Instagram creator guide 2026, via a news summary.
+- Keep words out of the top and bottom 250 px, use a chosen cover, and put the key words on screen because on-screen text and speech are indexed. | baseline: Metricool 2026.
+- Never post a file carrying another app's logo. | baseline: such reels are pushed down.
+- Trial reels show a reel to non-followers first: a low-risk way to test a new idea. The person turns this on when posting.
+- Sound: rising sounds show an up-arrow beside the track in the app, and the audio picker has a Trending list. | baseline: Buffer, Nov 2026. What is trending is looked up at the time and never stored here.
 
-- Stories: which sticker gets the most replies for this account, and at what time, is not measured yet. Start with polls and question boxes, record the reply counts the team reports, and write the pattern here. | none yet | 2026-12-05 | never | after the first three story sets
-- Sound: what is trending changes weekly, so it is never stored here. Look it up at posting time. Only lasting learnings belong here, such as which kind of sound suited which kind of post.
+## Instagram: stories
+- Longer sets hold people: fewer leave on each later frame, and reach rises with the number of frames. Plan 4 to 7 frames around an event rather than one. | baseline: exit 24% on frame 1 falling to 16% by frame 4 (Socialinsider 2025, older).
+- Replies and messages are thought to count for more than taps, so a sticker that asks for an answer earns its place. | baseline: weak, attributed to Mosseri without a quote.
+- Which sticker works best is not measured anywhere we could find. Start with a poll or question box, record the reply counts the team reports, and write the pattern here. | none yet.
 
 ## LinkedIn
-- Nothing measured yet. Until it is: document carousels (the PDF) and a plain first line; three to five specific hashtags are normal there. Treat this as an assumption, not a finding.
+- A person's post beats the page's: about 63% higher engagement on personal profiles. Ask Adnan or Samira to post or repost in their own words. | baseline: Metricool, 674K posts, 2026.
+- Document carousels and multi-image posts beat single images and video. Polls are rare and get the most impressions on company pages. | baseline: same study.
+- Keep links out of the post body where possible, use one to three hashtags at most, and write it yourself: generic machine-sounding posts are held back. | baseline: vendor summaries 2026, weaker.
+- Rhythm: at most one page post a day; two to five a week is plenty.
 
-## X, Facebook, YouTube, WhatsApp Channel
-- Nothing measured yet.
+## YouTube Shorts
+- Shorts can be up to 3 minutes, but a Short over 1 minute with claimed music is blocked. Keep ours under a minute and use YouTube's own sounds. | baseline: YouTube Help.
+- Since October 2026 YouTube favours original Shorts and holds back re-uploads. Upload our clean master with its own title, never a file saved from another app. | baseline: YouTube creator liaison.
+- Titles, hashtags and cadence: no measured evidence found. Use a plain searchable title.
+
+## Facebook
+- Organic engagement is very low on every format (about 0.1%), and links do worst. Reels do best. Treat Facebook as a low-effort share of the Instagram reel and carousel, not a place for separate work. | baseline: Socialinsider, Nov 2026.
+
+## WhatsApp Channel
+- Posted by hand: there is no connection for it. Up to 16 admins. | baseline: 2026 guides.
+- What suits it: one picture or the reel with a short line and a link, the occasional poll, behind the scenes. Channels that only sell lose followers.
+- Its share link brings more followers than the directory, so put the link in the Instagram bio and on event material.
 
 ## About our own account
 - Nothing measured yet. When the Authentic8 Instagram is connected, record what its own best posts have in common here.
+
+## Not known (no evidence found, do not state as fact)
+Best carousel length and caption length; best number of story frames a day; hook timing in seconds; best posting times on any channel; anything specific to India.

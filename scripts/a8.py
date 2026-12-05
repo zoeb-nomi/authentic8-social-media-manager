@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Authentic8 Social Media Manager: workspace tools (v0.6).
+"""Authentic8 Social Media Manager: workspace tools (v0.7).
 
 Every command reads and writes plain files inside the workspace, so any step can be rerun on its own.
 
@@ -24,6 +24,9 @@ Every command reads and writes plain files inside the workspace, so any step can
   render    <ws> <post> [--sizes portrait,square,story] [--pdf]
   reel      <ws> <post>                            render the post's reel section to video
   stories   <ws> <post>                            render the post's stories frames, preview and posting plan
+  beats     <audio-or-video file>                  tempo, beat times and cut pace of a sound, to plan a reel on it
+  calendar  <ws>                                   the live calendar as a table (for the shared Google Sheet)
+  publish   <ws> <post> [--done CHANNEL --url ..]  the posting sheet per channel, then record what was posted
   check     <ws> <post>                            mechanical faults only
   status    <ws> <post> <status> [--reason ..] [--by ..]
   feedback  <ws> <post> --text ".." --by NAME      record a change request
@@ -49,7 +52,7 @@ try:
 except Exception:
     cv2 = None
 
-VERSION = "0.6"
+VERSION = "0.7"
 SKILL = pathlib.Path(__file__).resolve().parent.parent
 DIRS = ["00_Config", "01_Calendar", "02_Inbox", "03_Library", "04_Posts", "05_Research", "99_Log"]
 SIZES = {"portrait": (1080, 1350), "square": (1080, 1080), "story": (1080, 1920), "og": (1200, 630)}
@@ -1207,7 +1210,12 @@ def cmd_reel(a):
         _ff(["-i", str(tmp / "joined.mp4"), "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-shortest", "-c:v", "copy",
              "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(out)])
     review = None
-    if not music and spec.get("review_music", True):
+    sound = spec.get("sound") or {}
+    if not music and sound.get("file") and (ws / sound["file"]).exists():
+        review = folder / "reel-review-with-sound.mp4"
+        _ff(["-i", str(tmp / "joined.mp4"), "-ss", str(sound.get("start", 0)), "-i", str(ws / sound["file"]), "-map", "0:v", "-map", "1:a",
+             "-af", f"afade=t=out:st={max(0, total - 0.6):.2f}:d=0.6", "-t", f"{total}", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", str(review)])
+    elif not music and spec.get("review_music", True):
         try:
             bpm = float(spec.get("bpm", 110))
             wav = tmp / "bed.wav"
@@ -1384,6 +1392,141 @@ def _walk(o, k=""):
         yield k, o
 
 
+# ---------------------------------------------------------------- sound first, calendar, publishing
+def cmd_beats(a):
+    """Listen to a sound (an audio file, or a video whose sound we mean to cut to). Prints tempo, beat times and, for a
+    video, how fast it is cut, so a reel can be planned on the sound before a single shot is chosen."""
+    from scipy.io import wavfile
+    from scipy.signal import stft
+    src = pathlib.Path(a.file)
+    wav = pathlib.Path("/tmp") / f"_beats_{src.stem}.wav"
+    _ff(["-i", str(src), "-vn", "-ac", "1", "-ar", "22050", "-t", "90", str(wav)])
+    sr, x = wavfile.read(wav)
+    x = x.astype(np.float32) / 32768
+    hop = 512
+    _, _, Z = stft(x, sr, nperseg=1024, noverlap=1024 - hop)
+    mag = np.log1p(np.abs(Z))
+    flux = np.maximum(0, np.diff(mag, axis=1)).sum(0)
+    flux = flux - np.convolve(flux, np.ones(43) / 43, "same")
+    flux = np.maximum(0, flux)
+    fps = sr / hop
+    ac = np.correlate(flux, flux, "full")[len(flux) - 1:]
+    lo, hi = int(fps * 60 / 180), int(fps * 60 / 70)
+    lag = lo + int(np.argmax(ac[lo:hi]))
+    bpm = 60 * fps / lag
+    phase = max(range(lag), key=lambda ph: flux[ph::lag].sum())
+    beats = [round((phase + k * lag) / fps, 3) for k in range(int((len(flux) - phase) / lag))]
+    strength = float(ac[lag] / (ac[0] + 1e-9))
+    energy = np.sqrt(np.convolve(x ** 2, np.ones(sr) / sr, "same"))[::sr]
+    res = {"file": src.name, "seconds": round(len(x) / sr, 1), "bpm": round(bpm, 1), "beat_seconds": round(60 / bpm, 3),
+           "beat_confidence": round(strength, 2),
+           "reading": "a clear beat: cut on it" if strength > 0.25 else "no steady beat (speech, crowd or ambient sound): cut on the action instead, and let the sound run",
+           "first_beats": beats[:16], "bar_starts": beats[::4][:12],
+           "loudness_by_second": [round(float(v), 3) for v in energy[:40]],
+           "loudest_second": int(np.argmax(energy)),
+           "how_to_use": "With cuts every N beats, give each scene seconds = N * beat_seconds + fade, and set fade to at most half a beat. "
+                         "Start the sound at a bar start; put the strongest picture on the loudest second."}
+    if src.suffix.lower() in VIDEO:
+        r = subprocess.run(["ffmpeg", "-i", str(src), "-t", "90", "-vf", "select='gt(scene,0.3)',showinfo", "-f", "null", "-"], capture_output=True, text=True)
+        cuts = [round(float(m), 2) for m in re.findall(r"pts_time:([0-9.]+)", r.stderr)]
+        res["cuts_seen"] = cuts[:40]
+        res["average_shot_seconds"] = round(res["seconds"] / (len(cuts) + 1), 2)
+    wav.unlink(missing_ok=True)
+    print(json.dumps(res, indent=1))
+
+
+def cmd_calendar(a):
+    """The live content calendar as one table: every slot and every post, in date order. Writes 01_Calendar/calendar.md and
+    calendar-rows.json (header row first), which is what gets written to the shared Google Sheet."""
+    ws = pathlib.Path(a.workspace)
+    slots = jread(ws / "01_Calendar" / "calendar.json", {"slots": []})["slots"]
+    posts = [p for p in all_posts(ws) if not p.get("test")]
+    by_slot = {p.get("slot_id"): p for p in posts if p.get("slot_id")}
+    rows, seen = [], set()
+    def row(when, p, s):
+        chans = (p or s).get("channels") or []
+        pub = (p or {}).get("published") or {}
+        return [when[:10] if when else "", when[11:16] if when else "", (p or {}).get("id") or s.get("note") or s.get("kind", ""),
+                (p or {}).get("format") or s.get("kind", ""), ", ".join(chans), (p or {}).get("status") or "open",
+                (p or {}).get("event") or (s or {}).get("event") or "", (p or {}).get("hook", ""),
+                (p or {}).get("open_reason") or (s or {}).get("open_reason", ""),
+                "; ".join(f"{k}: {v.get('url') or v.get('state', '')}" for k, v in pub.items()), (p or {}).get("_folder", "")]
+    for s_ in slots:
+        p = by_slot.get(s_["id"])
+        if p:
+            seen.add(p["id"])
+        rows.append(row(s_["post_at"], p, s_))
+    for p in posts:
+        if p["id"] not in seen:
+            rows.append(row(p.get("post_at") or "", p, {}))
+    rows.sort(key=lambda r: (r[0] or "9999", r[1]))
+    head = ["Date", "Time (IST)", "Post", "Format", "Channels", "Status", "Event", "Hook", "Waiting on", "Published", "Folder"]
+    jwrite(ws / "01_Calendar" / "calendar-rows.json", [head] + rows)
+    md = ["# Content calendar", "", f"Updated {now()}", "", "| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    md += ["| " + " | ".join(str(c).replace("|", "/") for c in r) + " |" for r in rows]
+    (ws / "01_Calendar" / "calendar.md").write_text("\n".join(md) + "\n")
+    today = dt.date.today().isoformat()
+    due = [r for r in rows if r[5] == "approved" and r[0] and r[0] <= today]
+    print(json.dumps({"rows": len(rows), "file": "01_Calendar/calendar.md", "sheet_rows": "01_Calendar/calendar-rows.json",
+                      "approved_and_due_now": [r[2] for r in due],
+                      "upcoming": [{"date": r[0], "time": r[1], "post": r[2], "status": r[5]} for r in rows if r[0] >= today][:12]}, indent=1))
+
+
+def cmd_publish(a):
+    """Without --done: the posting sheet for an approved post, one entry per channel, with the exact file and words for each.
+    With --done CHANNEL [--url ..] [--state posted|scheduled|handed-over]: record what happened on that channel."""
+    ws = pathlib.Path(a.workspace)
+    folder = post_dir(ws, a.post)
+    post = jread(folder / "post.json")
+    if a.done:
+        post.setdefault("published", {})[a.done] = {"state": a.state, "url": a.url, "at": now(), "by": a.by}
+        left = [c for c in post.get("channels", []) if c not in post["published"]]
+        if not left:
+            post["status"] = "posted" if all(v["state"] != "scheduled" for v in post["published"].values()) else "scheduled"
+        post["history"].append({"at": now(), "event": "published", "channel": a.done, "state": a.state, "url": a.url, "by": a.by})
+        jwrite(folder / "post.json", post)
+        log(ws, step="publish", post=post["id"], channel=a.done, state=a.state)
+        print(json.dumps({"post": post["id"], "status": post["status"], "still_to_do": left}))
+        return
+    if post.get("status") not in ("approved", "scheduled") and not a.preview:
+        sys.exit(f"this post is '{post.get('status')}', not approved. Nothing is posted without a yes from a person.")
+    caps = post.get("captions") or {}
+    tags = (" " + " ".join(post["hashtags"])) if post.get("hashtags") else ""
+    files = {m["size"]: [] for m in post.get("media", [])}
+    for m in post.get("media", []):
+        files[m["size"]].append(str((folder / m["file"]).resolve()))
+    reel = files.get("reel", [None])[0]
+    sheet = {"post": post["id"], "post_at": post.get("post_at"), "channels": {}}
+    for ch in post.get("channels", []):
+        cap = caps.get(ch) or post.get("caption", "")
+        if ch == "instagram":
+            kind = "reel" if reel else ("stories" if files.get("story-frame") and not files.get("portrait") else ("carousel" if len(files.get("portrait", [])) > 1 else "image"))
+            sheet["channels"][ch] = {"kind": kind, "files": [reel] if reel else files.get("portrait", []), "cover": files.get("reel-cover", [None])[0],
+                                     "caption": cap + tags, "alt_text": post.get("alt_text", []),
+                                     "by_hand_after": [x for x in [post.get("sound_note") and f"Add the sound: {post['sound_note']}",
+                                                                   post.get("collab_note") and f"Collab: {post['collab_note']}"] if x]}
+            if files.get("story-frame"):
+                sheet["channels"]["instagram_stories"] = {"kind": "stories", "files": files["story-frame"],
+                                                          "by_hand": "stickers and sound, as written in stories-plan.md", "plan": str(folder / "stories-plan.md")}
+        elif ch == "linkedin":
+            pdf = files.get("pdf", [None])[0]
+            sheet["channels"][ch] = {"kind": "video" if reel else ("document" if pdf else "image"), "files": [reel or pdf] if (reel or pdf) else files.get("square", [])[:1],
+                                     "text": cap}
+        elif ch == "youtube":
+            sheet["channels"][ch] = {"kind": "short", "files": [reel], "title": caps.get("youtube_title", post.get("hook", ""))[:95],
+                                     "description": caps.get("youtube_description", cap), "by_hand_after": ["Add a sound from YouTube's library if wanted"]} if reel else {"skip": "no video in this post"}
+        elif ch == "facebook":
+            sheet["channels"][ch] = {"kind": "reel" if reel else "photo", "files": [reel] if reel else files.get("square", files.get("portrait", [])), "text": caps.get("facebook") or cap}
+        elif ch == "whatsapp":
+            sheet["channels"][ch] = {"kind": "by hand", "files": [reel] if reel else files.get("square", files.get("portrait", []))[:1],
+                                     "text": caps.get("whatsapp") or cap.split("\n")[0], "how": "Posted by a person in the WhatsApp Channel. Hand them the file and this line."}
+        else:
+            sheet["channels"][ch] = {"kind": "by hand", "text": cap}
+        sheet["channels"][ch]["already"] = (post.get("published") or {}).get(ch)
+    jwrite(folder / "posting-sheet.json", sheet)
+    print(json.dumps(sheet, indent=1, ensure_ascii=False))
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1432,6 +1575,10 @@ def main():
     P("unpack", cmd_unpack, "zip", "workspace", ("--force", {"action": "store_true"}))
     P("reel", cmd_reel, "workspace", "post")
     P("stories", cmd_stories, "workspace", "post")
+    P("beats", cmd_beats, "file")
+    P("calendar", cmd_calendar, "workspace")
+    P("publish", cmd_publish, "workspace", "post", O("--done"), O("--url"), O("--state", default="posted"), O("--by", default="agent"),
+      ("--preview", {"action": "store_true"}))
     a = ap.parse_args()
     a.fn(a)
 
