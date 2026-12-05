@@ -1527,6 +1527,26 @@ def cmd_publish(a):
     print(json.dumps(sheet, indent=1, ensure_ascii=False))
 
 
+def cmd_push(a):
+    """Send one file to an upload link from scripts/bridge.py, so the connector's tools can use it."""
+    import mimetypes, urllib.request
+    f = pathlib.Path(a.file)
+    mt = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+    req = urllib.request.Request(a.put_url, data=f.read_bytes(), method="PUT", headers={"Content-Type": mt})
+    with urllib.request.urlopen(req, timeout=600) as r:
+        print(json.dumps({"sent": f.name, "bytes": f.stat().st_size, "mimetype": mt, "status": r.status}))
+
+
+def cmd_pull(a):
+    """Fetch one file from a link given by scripts/bridge.py."""
+    import urllib.request
+    out = pathlib.Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with urllib.request.urlopen(a.get_url, timeout=600) as r:
+        out.write_bytes(r.read())
+    print(json.dumps({"saved": str(out), "bytes": out.stat().st_size}))
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1540,6 +1560,8 @@ def main():
 
     O = lambda f, **kw: (f, {"default": "", **kw})
     P("init", cmd_init, "workspace")
+    P("push", cmd_push, "file", "put_url")
+    P("pull", cmd_pull, "get_url", "out")
     P("summary", cmd_summary, "workspace", O("--month"))
     P("intake", cmd_intake, "workspace", "files", O("--event"), O("--by"), O("--note"))
     P("sheets", cmd_sheets, "workspace", "event", "batch")

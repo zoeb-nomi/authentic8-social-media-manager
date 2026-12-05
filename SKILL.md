@@ -25,13 +25,23 @@ A brief or a check that fits in a few lines is a good one. Do not narrate the ro
 
 Everything lives in one workspace folder (layout in SCHEMA.md) whose home is the team's Google Drive folder **"Authentic8 Social"**, reached through the Composio connector (search its tools for Google Drive and Google Sheets; never guess a tool name).
 
-- **Opening.** Find the Drive folder. Download `workspace.zip` from it and `unpack` it to `~/a8-workspace`. If Drive is not connected, a workspace file attached to the chat does the same job. If neither exists, say you cannot see earlier work, and start fresh with `init` only when the person confirms this is the first time.
+- **Opening.** Find the Drive folder and the file `workspace.zip` in it. Download it (the Drive download tool answers with a link; `pull "<link>" /tmp/workspace.zip` fetches it) and `unpack` it to `~/a8-workspace`. If Drive is not connected, a workspace file attached to the chat does the same job. If neither exists, say you cannot see earlier work, and start fresh with `init` only when the person confirms this is the first time.
 - **The calendar** is the Google Sheet "Authentic8 content calendar" in that folder. `calendar` builds the table (`01_Calendar/calendar-rows.json`); write those rows to the sheet, replacing what is there. People may also edit the sheet by hand: read it at opening, and where a row differs from the workspace (a date moved, a status changed, a new line added), take the person's edit as the truth and update the workspace to match.
-- **Closing.** Whenever anything changed: run `calendar` and update the sheet, upload each new or changed post folder into `04_Posts/` on Drive (the finished files a person will want to open), then `pack` and replace `workspace.zip`. Say in one line that the calendar and folder are up to date.
+- **Closing.** Whenever anything changed: run `calendar` and update the sheet, put each new or changed post's finished files into `04_Posts/<post folder>/` on Drive, then `pack` and replace `workspace.zip` (see Moving files). Say in one line that the calendar and folder are up to date.
 
 Open every conversation with the state of things: `summary` plus `calendar`. What goes out in the next few days, what is waiting on someone, what is approved and due, and where the calendar has gaps.
 
 Read four files in `00_Config` before deciding anything: `strategy.md` (what the channels are for), `ledger.md` (what is known to work), `channels.md` (who is on each channel and how the story changes), `learned.md` (standing rules the team gave; they outrank your taste).
+
+### Moving files
+
+Your computer makes the files; the connector's tools can only use files in the connector's own storage. `scripts/bridge.py` carries them across. Read its header, paste it into the Composio workbench and set `DO`:
+
+1. `{"links": N}` gives N one-hour upload links, each with a storage key.
+2. `push <file> "<put_url>"` on your computer sends a file to a link.
+3. `{"to_drive": [{key, name, mimetype, folder_id, replace_file_id}]}` places uploaded files in Drive (any size). The same storage key is what a posting tool takes as its `image_file` or `video_file` (`{name, mimetype, s3key}`).
+
+If `push` or `pull` is refused, this chat is not allowed to reach the storage host: tell the person the files are ready here, give them as downloads, and say that the account's code-execution network setting must allow `r2.cloudflarestorage.com` for the shared folder and posting to work on their own.
 
 ## Understanding a request
 
@@ -103,7 +113,7 @@ The checker answers four questions about each piece, and a no on any sends it ba
 
 Show the work with the full wording per channel, and for a reel give the review copy with sound first. A yes sets `approved` (`status`, needs a posting date). Feedback is recorded in their words with `feedback`, fixed, re-checked and shown again; a rule for the future is saved with `learn` and applied to the other unapproved posts.
 
-Nothing is posted without a person's yes on that post. When a post is approved and its time has come (now, or when you are next opened and `calendar` lists it as due), `publish <post>` writes the posting sheet: per channel, the file and the words. Then, channel by channel, through the Composio connector (search its tools; the first time in a session, say the name of the account you are about to post to and get a yes):
+Nothing is posted without a person's yes on that post. When a post is approved and its time has come (now, or when you are next opened and `calendar` lists it as due), `publish <post>` writes the posting sheet: per channel, the file and the words. Send the files across once (Moving files) and reuse their storage keys for every channel. Then, channel by channel, through the Composio connector (search its tools; the first time in a session, say the name of the account you are about to post to and get a yes):
 
 - **Instagram** post, carousel or reel: create the media, then publish it. Then tell the person the taps left for them in the app: add the named sound, and send the collab invite if one was agreed.
 - **Instagram stories:** a person posts these from the app following `stories-plan.md`, because stickers and sound cannot be added any other way. Hand over the frames and the plan.

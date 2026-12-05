@@ -6,6 +6,7 @@ A Claude skill that runs Authentic8's social media from a chat: keeps a shared c
 - `SCHEMA.md`: the workspace folder (mirrors the team's Drive folder) and its files.
 - `scripts/a8.py`: the tools (intake, clean, crop, render tiles, render reels, plan, pack).
 - `scripts/peer_research.py`, `scripts/sound_research.py`: peer and sound research, run inside the Composio workbench.
+- `scripts/bridge.py`: carries files between the chat's computer and Drive or the posting tools (workbench script; `a8.py push` / `pull` on the chat side).
 - `config/`: social strategy, channel notes, brand notes, peer accounts, hook patterns, the learnings ledger.
 - `kits/`: the designers' HTML kits (`a8` house kit, `v60` Brewers Cup kit), trimmed.
 
