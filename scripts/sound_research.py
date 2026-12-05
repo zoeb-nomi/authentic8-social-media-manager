@@ -1,9 +1,12 @@
 # Sound research for a reel, to run inside the Composio workbench (COMPOSIO_REMOTE_WORKBENCH).
-# It searches Instagram reels for the niche, groups the strong ones by the sound they use, and prints a small result:
-# which sounds recur, whether winners in this niche use music or their own event sound, how long they run,
-# and a direct link to one example of each sound so it can be downloaded and listened to with `a8.py beats`.
+# Authentic8 is a brand that works at events, so the comparison set is brand and event-company reels about events,
+# award moments and winners, in any sport or field. It is NOT the sport's own fan reels: what judo fans post says
+# nothing about what an events brand should sound like.
+# It searches Instagram reels for those phrases, groups the strong ones by the sound they use, and prints a small result:
+# which named tracks recur and how strong the reels on them are, how long they run, and a direct link to one example
+# of each sound so it can be downloaded and listened to with `a8.py beats`.
 # Cost was about $0.002 a search on 5 Dec 2026.
-QUERIES = ["judo championship", "judo india"]   # two or three phrases for this event's niche
+QUERIES = ["event aftermovie", "award ceremony highlights", "winners moment", "event recap india"]   # three or four phrases from the comparison set
 
 import json, time, statistics as st, collections
 RUN = str(int(time.time()))
@@ -35,11 +38,15 @@ for (aid, title, author), v in sorted(by.items(), key=lambda kv: (-len(kv[1]), -
                    "example_seconds": v[0].get("durationSeconds"), "example_opening": (v[0].get("caption") or "")[:100]})
 print(json.dumps({
     "made_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "cost_usd": round(cost, 4), "queries": QUERIES, "reels_read": len(reels), "notes": notes,
-    "share_using_their_own_sound": round(len(original) / max(1, len(reels)), 2),
+    "share_on_a_named_track": round(1 - len(original) / max(1, len(reels)), 2),
+    "median_views_named_track": int(st.median([num(r.get("views")) for r in reels if r not in original])) if len(reels) > len(original) else None,
+    "median_views_own_sound": int(st.median([num(r.get("views")) for r in original])) if original else None,
     "median_seconds_of_top_ten": st.median([num(r.get("durationSeconds")) for r in reels[:10]]) if reels else None,
-    "reading": "If most strong reels here use their own sound (crowd, commentary, the room), the right sound for ours is usually the event's own, "
-               "with music only as a bed. A named track used by several accounts is a candidate to cut to.",
-    "sounds_used_by_more_than_one": [s for s in sounds if s["reels_using_it"] > 1 or s["accounts"] > 1][:8],
+    "reading": "Read who posted each reel before trusting a number: a brand or event company is a comparison, a fan page or athlete is not. "
+               "Candidates are named tracks used by more than one such account, and the tracks under their strongest reels. "
+               "Bring two or three, ranked, with where to start each.",
+    "sounds_used_by_more_than_one": [s for s in sounds if (s["reels_using_it"] > 1 or s["accounts"] > 1) and not s["title"].lower().startswith("original")][:8],
+    "named_tracks_under_the_strongest_reels": [s for s in sorted(sounds, key=lambda s: -s["top_views"]) if not s["title"].lower().startswith("original")][:8],
     "top_reels": [{"url": r.get("url"), "by": r.get("username"), "views": int(num(r.get("views"))), "seconds": r.get("durationSeconds"),
                    "sound": f"{r.get('soundTitle')} / {r.get('soundAuthor')}", "video": r.get("videoUrl"),
                    "opening": (r.get("caption") or "")[:100]} for r in reels[:8]],

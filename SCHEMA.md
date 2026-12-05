@@ -1,10 +1,10 @@
-# Workspace and Drive structure (v0.8)
+# Workspace and Drive structure (v0.9)
 
 ```
 Authentic8 Social/
   00_Config/     strategy.md (what the channels are for), brand.md, peers.md, hooks.md, ledger.md (what works per channel, with evidence), channels.md (what goes where and how the story changes), learned.md (standing rules from feedback), settings.json, kits/<name>/ (optional extra kits from designers)
   01_Calendar/   calendar.json  calendar.md  calendar-rows.json (the table written to the shared Google Sheet)
-  02_Inbox/      sound/ (example reels kept for their sound)   <event>/<YYYY-MM-DD_HHMM>/raw/*  intake.json  contact-sheet-N.jpg
+  02_Inbox/      sound/ (example reels kept for their sound)   _unzipped/<stamp>/ (a zip given to intake)   <event>/<YYYY-MM-DD_HHMM>/raw/*  intake.json  contact-sheet-N.jpg
   03_Library/    <event>/event.json  manifest.json  clean/  portrait/  square/  story/  video/
   04_Posts/      <YYYY-MM-DD_HHMM>_<slug>/   and   _drafts/<slug>/  (undated)
                  post.json  caption.txt  portrait/  square/  story/  linkedin-carousel.pdf  reel.mp4  reel-review-with-sound.mp4 (or -with-music)  reel-cover.jpg  reel-cover-grid.jpg  reel-frames.jpg  stories/  stories-plan.md  stories-preview.jpg  captions-by-channel.md  posting-sheet.json
@@ -23,14 +23,14 @@ Fact sources: `photo:<id>`, `person`, `kit`, `web:<url>`.
 
 ## intake.json (one per upload)
 `batch, event, received_at, uploaded_by, note, finished, files[]`
-File, from the script: `id, file, original_name, stem, sha, kind, usable, reject_reason, duplicate_of, similar_to[], live_photo_of, w, h, sharpness, brightness, faces[], script_focus, dhash` (video: `seconds, has_audio`)
+File, from the script: `id, file, original_name, stem, sha, kind, usable, role (Live Photo clips: "motion for reels"), reject_reason, duplicate_of, similar_to[], live_photo_of, w, h, sharpness, brightness, faces[], script_focus, dhash` (video: `seconds, has_audio`)
 File, from Claude: `people[], scene, tags[], quality_note, best_for[], focus, focus_from, subject_box, is_document`
 
 ## manifest.json (the event's reusable library)
 `assets[]`: tagged fields plus `batch, clean, crops{portrait,square,story}, crop_warnings{}, used_in[]` (video: `file, seconds, has_audio`)
 
 ## post.json
-`id, slot_id, event, post_at (null for a draft), timezone, test, channels[], format, kit, status, open_reason, why, research_refs[], hook, hooks_drafted[], caption, hashtags[], hashtags_basis, alt_text[] (one per tile), tiles[{template, out, data, theme?, sizes?}], claims[{line, source}], captions{instagram, linkedin, youtube_title, youtube_description, facebook}, reel{scenes[], fade, bpm, bed, music?, keep_audio, sound{file, start, name}, cover{card|photo|at, kicker, text, accent}}, sound_note, collab_note, published{<channel>: {state, url, at}}, stories{frames[{photo|clip|card, text, sticker{type, question, options[], place, why}}], audio}, tiles[].by_size{}, review_notes, missing_fields{}, media[], check{at, ok, problems[], blocks_approval[]}, feedback[{at, by, text, round, done}], history[]`
+`id, slot_id, event, post_at (null for a draft), timezone, test, channels[], format, kit, status, open_reason, why, research_refs[], hook, hooks_drafted[], caption, hashtags[], hashtags_basis, alt_text[] (one per tile), tiles[{template, out, data, theme?, sizes?}], claims[{line, source}], captions{instagram, linkedin, youtube_title, youtube_description, facebook}, reel{scenes[{photo|clip|card, seconds, move, zoom, focus[x,y], text, kicker, accent, text_at, plate, cut, sound}], fade, bpm, bed, music?, keep_audio, room_tone (default true), sound{file, start, name}, cover{card|photo|at, kicker, text, accent, text_at (default grid), plate}}, sound_note, collab_note, published{<channel>: {state, url, at}}, stories{frames[{photo|clip|card, text, sticker{type, question, options[], place, why}}], audio}, tiles[].by_size{}, review_notes, missing_fields{}, media[], check{at, ok, problems[], blocks_approval[]}, feedback[{at, by, text, round, done}], history[]`
 
 Status: planned, draft, in_review, changes_requested, approved, scheduled, posted. `approved` needs a posting date and no placeholders.
 

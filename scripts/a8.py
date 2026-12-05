@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Authentic8 Social Media Manager: workspace tools (v0.7).
+"""Authentic8 Social Media Manager: workspace tools (v0.9).
 
 Every command reads and writes plain files inside the workspace, so any step can be rerun on its own.
 
@@ -8,14 +8,14 @@ Every command reads and writes plain files inside the workspace, so any step can
   pack      <ws> <out.zip> [--full]                the workspace as one small file for the next chat
   summary   <ws> [--month YYYY-MM]                 what exists, what is open and why
   window    <ws> --from YYYY-MM-DD --to YYYY-MM-DD slots, posts, drafts and unused material in a date range
-  intake    <ws> <files-dir> [--event SLUG] [--by NAME] [--note TEXT]
+  intake    <ws> <files-dir|files.zip> [--event SLUG] [--by NAME] [--note TEXT]
   sheets    <ws> <event> <batch>                   rebuild the contact sheets
   tag       <ws> <event> <batch> <tags.json>       apply what Claude saw in the photos
   event     <ws> <event> --name .. --date .. [--kit a8|v60] [--rename NEW] ...
   fact      <ws> <event> --text ".." --source "photo:ID | person | kit | web:URL"
   finish    <ws> <event> <batch> [--force]         clean, crop, build the library
   cropsheet <ws> <event> [--all]                   the crops on one sheet
-  show      <ws> --post P [--sizes ..] | --unused EVENT | --photo EVENT/ID [--box x,y,w,h] | --clip EVENT/ID
+  show      <ws> --post P [--sizes ..] | --unused EVENT | --photo EVENT/ID [--box x,y,w,h] | --clip EVENT/ID [--every S]
   slot      <ws> --when "YYYY-MM-DD HH:MM" ...     add a calendar slot
   newpost   <ws> --slug .. [--when ".."] [--event ..] [--test]
   setdate   <ws> <post> --when ".." [--slot ID]    give a post its posting time (moves the folder)
@@ -52,7 +52,7 @@ try:
 except Exception:
     cv2 = None
 
-VERSION = "0.8"
+VERSION = "0.9"
 SKILL = pathlib.Path(__file__).resolve().parent.parent
 DIRS = ["00_Config", "01_Calendar", "02_Inbox", "03_Library", "04_Posts", "05_Research", "99_Log"]
 SIZES = {"portrait": (1080, 1350), "square": (1080, 1080), "story": (1080, 1920), "og": (1200, 630)}
@@ -209,9 +209,53 @@ def probe_video(p):
         return {"probe_error": str(e)[:120]}
 
 
+def _is_live(f):
+    """A Live Photo's motion half, in either form: v0.9 (usable, role "motion for reels") or v0.8 (usable False, "Live Photo clip of NNN")."""
+    return f.get("kind") == "video" and bool(f.get("live_photo_of"))
+
+
+def _unzip(zp, dest):
+    """Extract a zip safely: no absolute paths, no '..', no __MACOSX or dotfiles. Returns the folder."""
+    dest.mkdir(parents=True, exist_ok=False)
+    root = dest.resolve()
+    with zipfile.ZipFile(zp) as z:
+        for info in z.infolist():
+            n = info.filename.replace("\\", "/")
+            parts = [p for p in n.split("/") if p not in ("", ".")]
+            if n.startswith("/") or re.match(r"^[A-Za-z]:", n) or ".." in parts:
+                sys.exit(f"unsafe path in zip, nothing taken in: {info.filename}")
+            if info.is_dir() or not parts or "__MACOSX" in parts or any(p.startswith(".") for p in parts):
+                continue
+            out = (root / "/".join(parts)).resolve()
+            if not str(out).startswith(str(root) + "/"):
+                sys.exit(f"unsafe path in zip, nothing taken in: {info.filename}")
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(info) as r, open(out, "wb") as w:
+                shutil.copyfileobj(r, w)
+    return dest
+
+
 def cmd_intake(a):
+    """intake <ws> <files-dir | files.zip>: a .zip is extracted safely into 02_Inbox/_unzipped/<stamp>/ and taken in from there."""
     ws, src = pathlib.Path(a.workspace), pathlib.Path(a.files)
     stamp = dt.datetime.now(IST).strftime("%Y-%m-%d_%H%M")
+    if src.is_file() and src.suffix.lower() == ".zip":
+        if not zipfile.is_zipfile(src):
+            sys.exit(f"{src.name} is not a readable zip file")
+        dest, k = ws / "02_Inbox" / "_unzipped" / stamp, 1
+        while dest.exists():
+            k += 1
+            dest = ws / "02_Inbox" / "_unzipped" / f"{stamp}-{k}"
+        # check every name before writing anything
+        with zipfile.ZipFile(src) as z:
+            for n in z.namelist():
+                parts = n.replace("\\", "/").split("/")
+                if n.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", n) or ".." in parts:
+                    sys.exit(f"unsafe path in zip, nothing taken in: {n}")
+        src = _unzip(src, dest)
+        print(f"unzipped into {src.relative_to(ws)}", file=sys.stderr)
+    elif not src.is_dir():
+        sys.exit(f"{a.files}: give a folder of photos and clips, or a .zip of them")
     event = a.event or f"unsorted-{stamp[5:10].replace('-', '')}"  # name it after looking: `event --rename`
     batch = ws / "02_Inbox" / event / stamp
     (batch / "raw").mkdir(parents=True, exist_ok=True)
@@ -262,10 +306,11 @@ def cmd_intake(a):
                     "is_document": False})
         files.append(row)
     # Live Photos: a short clip that shares its name with a still is that still's motion half, not separate footage.
+    # Kept as usable motion for reels (older workspaces hold them as usable: False with "Live Photo clip of NNN": both are read).
     stills = {f["stem"]: f["id"] for f in files if f["kind"] == "photo"}
     for f in files:
         if f["kind"] == "video" and f["stem"] in stills and f.get("seconds", 99) <= 4:
-            f.update(usable=False, live_photo_of=stills[f["stem"]], reject_reason=f"Live Photo clip of {stills[f['stem']]}")
+            f.update(usable=True, live_photo_of=stills[f["stem"]], role="motion for reels", reject_reason="")
     intake = {"batch": stamp, "event": event, "received_at": now(), "uploaded_by": a.by, "note": a.note,
               "finished": False, "files": files}
     jwrite(batch / "intake.json", intake)
@@ -273,8 +318,9 @@ def cmd_intake(a):
     log(ws, step="intake", event=event, batch=stamp, files=len(files), usable=sum(f["usable"] for f in files))
     print(json.dumps({"event": event, "batch": stamp, "files": len(files),
                       "photos_usable": sum(1 for f in files if f["usable"] and f["kind"] == "photo"),
-                      "videos_usable": sum(1 for f in files if f["usable"] and f["kind"] == "video"),
-                      "set_aside": [(f["id"], f["reject_reason"]) for f in files if not f["usable"]],
+                      "videos_usable": sum(1 for f in files if f["usable"] and f["kind"] == "video" and not f.get("live_photo_of")),
+                      "live_photo_clips": sum(1 for f in files if f["kind"] == "video" and f.get("live_photo_of")),
+                      "set_aside": [(f["id"], f["reject_reason"]) for f in files if not f["usable"] and not _is_live(f)],
                       "look_alikes_to_choose_between": [(f["id"], f["similar_to"]) for f in files if f.get("similar_to")],
                       "contact_sheets": [str(s.relative_to(ws)) for s in sheets]}, indent=2))
 
@@ -399,6 +445,9 @@ def cut_faces(fs, W, H, x, y, cw, ch, box=None):
 
 
 def cmd_finish(a):
+    """finish <ws> <event> <batch> [--force]: clean, crop, build the library. A re-run (after `tag`) only refreshes the
+    manifest's tags and rebuilds the crops of photos whose focus, subject_box or is_document changed or whose files are
+    missing. --force rebuilds everything from the originals."""
     ws = pathlib.Path(a.workspace)
     batch = ws / "02_Inbox" / a.event / a.batch
     intake = jread(batch / "intake.json") or sys.exit("no such batch")
@@ -406,30 +455,47 @@ def cmd_finish(a):
     (lib / "clean").mkdir(parents=True, exist_ok=True)
     manifest = jread(lib / "manifest.json", {"event": a.event, "assets": []})
     old = {x["id"]: x for x in manifest["assets"]}
-    done, warnings = 0, []
+    done, refreshed, warnings = 0, 0, []
     for f in intake["files"]:
-        if not f["usable"] and not (f["kind"] == "video" and f.get("live_photo_of")):
+        if not f["usable"] and not _is_live(f):
             old.pop(f["id"], None)
             continue  # a Live Photo's short clip stays: it is real motion for reels
-        if f["id"] in old and not a.force:
-            continue
         keep = {k: f.get(k) for k in ("id", "kind", "original_name", "w", "h", "people", "scene", "tags", "quality_note",
                                       "best_for", "is_document")}
-        used = old.get(f["id"], {}).get("used_in", [])
+        prev = old.get(f["id"], {})
+        used = prev.get("used_in", [])
         if f["kind"] == "video":
             (lib / "video").mkdir(exist_ok=True)
             name = pathlib.Path(f["file"]).name
-            shutil.copy(batch / f["file"], lib / "video" / name)
-            old[f["id"]] = keep | {"seconds": f.get("seconds"), "has_audio": f.get("has_audio"), "batch": a.batch,
-                                   "file": f"video/{name}", "used_in": used,
-                                   "live_photo_of": f.get("live_photo_of"), "role": "motion for reels" if f.get("live_photo_of") else "footage"}
-            done += 1
+            if a.force or not (lib / "video" / name).exists():
+                shutil.copy(batch / f["file"], lib / "video" / name)
+                done += 1
+            else:
+                refreshed += 1
+            old[f["id"]] = {**prev, **keep, "seconds": f.get("seconds"), "has_audio": f.get("has_audio"), "batch": a.batch,
+                            "file": f"video/{name}", "used_in": used,
+                            "live_photo_of": f.get("live_photo_of"), "role": "motion for reels" if f.get("live_photo_of") else "footage"}
             continue
-        im = ImageOps.exif_transpose(Image.open(batch / f["file"])).convert("RGB")
-        clean = auto_tone(im)
-        if max(clean.size) > 3000:
-            clean.thumbnail((3000, 3000), Image.LANCZOS)
-        clean.save(lib / "clean" / f"{f['id']}.jpg", quality=93)
+        placed = {"focus": f["focus"], "subject_box": f.get("subject_box"), "is_document": bool(f.get("is_document"))}
+        was = {"focus": prev.get("focus"), "subject_box": prev.get("subject_box"), "is_document": bool(prev.get("is_document"))}
+        clean_p = lib / "clean" / f"{f['id']}.jpg"
+        files_there = clean_p.exists() and all((lib / c).exists() for c in (prev.get("crops") or {}).values()) and (
+            bool(prev.get("crops")) or bool(f.get("is_document")))
+        if prev and not a.force and placed == was and files_there:
+            # nothing to redraw: only the words Claude wrote about the photo change
+            old[f["id"]] = {**prev, **keep, "focus_from": f.get("focus_from"), "faces": f.get("faces", prev.get("faces")), "used_in": used}
+            if prev.get("crop_warnings"):
+                warnings.append((f["id"], prev["crop_warnings"]))
+            refreshed += 1
+            continue
+        if a.force or not clean_p.exists():
+            im = ImageOps.exif_transpose(Image.open(batch / f["file"])).convert("RGB")
+            clean = auto_tone(im)
+            if max(clean.size) > 3000:
+                clean.thumbnail((3000, 3000), Image.LANCZOS)
+            clean.save(clean_p, quality=93)
+        else:
+            clean = Image.open(clean_p).convert("RGB")  # the toned copy is already there: only the crops move
         crops, warn = {}, {}
         if not f.get("is_document"):  # documents and screens are never cropped
             for s in ("portrait", "square", "story"):
@@ -451,8 +517,9 @@ def cmd_finish(a):
     intake["finished"] = True
     jwrite(batch / "intake.json", intake)
     jwrite(lib / "manifest.json", manifest)
-    log(ws, step="finish", event=a.event, batch=a.batch, assets=done, crop_warnings=len(warnings))
-    print(json.dumps({"library": str(lib.relative_to(ws)), "assets_finished": done, "crop_warnings": warnings}, indent=1))
+    log(ws, step="finish", event=a.event, batch=a.batch, assets=done, refreshed=refreshed, crop_warnings=len(warnings))
+    print(json.dumps({"library": str(lib.relative_to(ws)), "assets_finished": done, "tags_refreshed_only": refreshed,
+                      "crop_warnings": warnings}, indent=1))
 
 
 # ---------------------------------------------------------------- calendar and posts
@@ -558,7 +625,10 @@ def cmd_render(a):
 
     missing = {}
     for t in post["tiles"]:
-        gaps = [k for k in template_fields(kit / "templates" / f"{t['template']}.html") if k not in t.get("data", {})]
+        d = t.get("data", {})
+        # `photoPos` is the documented way to place a photo: it fills the template's `position` too
+        gaps = [k for k in template_fields(kit / "templates" / f"{t['template']}.html")
+                if k not in d and not (k == "position" and d.get("photoPos"))]
         if gaps:
             missing[t["out"]] = gaps
     post["missing_fields"] = missing
@@ -654,6 +724,10 @@ def cmd_check(a):
             f = folder / m["file"]
             if f.exists() and f.stat().st_size > 100 * 2 ** 20:
                 problems.append(f"reel file is {f.stat().st_size // 2 ** 20} MB, keep it under 100 MB")
+    for i, sc in enumerate((post.get("reel") or {}).get("scenes", []), 1):
+        n = len(str(sc.get("text", "")).split())
+        if n > 7:
+            notes.append(f"reel scene {i} has {n} words on screen: more than 7 is hard to read in the time a scene plays")
     post["check"] = {"at": now(), "ok": not problems, "problems": problems, "notes": notes, "blocks_approval": [n for n in notes if n.startswith("placeholders")]}
     jwrite(folder / "post.json", post)
     log(ws, step="check", post=post["id"], ok=not problems, problems=len(problems), notes=len(notes))
@@ -710,9 +784,16 @@ def cmd_fill(a):
     if any(post.get(k) != v for k, v in patch.items()):
         _reopen(post)
         post["check"] = {}
-    post.update(patch)
+    kept = []
+    for k, v in patch.items():
+        # reel, captions and stories are merged key by key, so a patch that only changes the scenes keeps the sound, cover and bpm
+        if k in ("reel", "captions", "stories") and isinstance(v, dict) and isinstance(post.get(k), dict):
+            kept += [f"{k}.{x}" for x in post[k] if x not in v]
+            post[k] = {**post[k], **v}
+        else:
+            post[k] = v
     jwrite(folder / "post.json", post)
-    print("filled", sorted(jread(a.patch).keys()))
+    print("filled", sorted(patch.keys()), ("| kept as they were: " + ", ".join(kept)) if kept else "")
 
 
 def cmd_cropsheet(a):
@@ -942,6 +1023,9 @@ def cmd_pack(a):
             parts = p.relative_to(ws).parts
             if parts[0] == "02_Inbox" and ("raw" in parts or p.suffix.lower() == ".jpg") and not a.full:
                 continue
+            if not a.full and (parts[0] == "99_Log" and "look" in parts or parts[0] == "04_Posts" and
+                               (p.name.startswith("reel-review-with-") or "_reel" in parts or "src" in parts)):
+                continue          # review copies, render leftovers and look sheets are remade when needed
             if parts[0] == "03_Library" and not a.full:
                 if p.name == "crop-sheet.jpg":
                     continue
@@ -1017,44 +1101,137 @@ def _sheet(items, out, cell=540, cols=4):
     print(out)
 
 
+def _asset_ref(ws, ref):
+    """'<event>/<id>' or, when the workspace holds one event, a bare '<id>'. Returns (event, id)."""
+    ref = ref.strip().strip("/")
+    if "/" in ref:
+        ev, aid = ref.rsplit("/", 1)
+        return ev, aid
+    evs = sorted({p.parent.name for p in (ws / "03_Library").glob("*/manifest.json")} |
+                 {p.parent.parent.name for p in (ws / "02_Inbox").glob("*/*/intake.json")})
+    if len(evs) == 1:
+        return evs[0], ref
+    sys.exit(f"say which event: <event>/{ref}. Events here: " + (", ".join(evs) or "none yet"))
+
+
+def _raw_file(ws, ev, aid):
+    """The original upload of an asset, from the intake (used before `finish` has run, and for sharp deep zooms)."""
+    hits = sorted((ws / "02_Inbox" / ev).glob(f"*/raw/{aid}.*"))
+    return hits[0] if hits else None
+
+
+def _reel_times(spec, durs=None):
+    """Start of each scene in the joined reel (xfade offsets), as cmd_reel places them."""
+    fade = float(spec.get("fade", 0.35))
+    durs = durs or [float(sc.get("seconds", 2.5)) for sc in spec["scenes"]]
+    starts, t = [0.0], 0.0
+    for i in range(1, len(durs)):
+        t += durs[i - 1] - fade
+        if spec["scenes"][i].get("cut", "fade") == "hard":
+            t += fade - 0.04
+        starts.append(round(t, 3))
+    total = starts[-1] + durs[-1]
+    return starts, total
+
+
+def _reel_sheet(ws, folder, post, out):
+    """The reel as one labelled sheet: the frame at 0.3 s (what a scroller sees first), the middle of every scene, the cover
+    and the part of it the profile grid shows."""
+    spec, video = post.get("reel") or {}, folder / "reel.mp4"
+    if not video.exists() or not spec.get("scenes"):
+        return None
+    m = next((m for m in post.get("media", []) if m.get("size") == "reel"), {})
+    fade = float(spec.get("fade", 0.35))
+    if m.get("scenes_at"):
+        spans = m["scenes_at"]
+    else:
+        starts, total = _reel_times(spec)
+        total = float(probe_video(video).get("seconds") or total)
+        spans = [[starts[i] + (fade if i else 0), starts[i + 1] if i + 1 < len(starts) else total] for i in range(len(starts))]
+    total = float(m.get("seconds") or spans[-1][1])
+    tmp = out.parent / f"_{folder.name}_frames"
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True, exist_ok=True)
+    shots = []
+    for k, (label, t) in enumerate([("0.3 s: first look", 0.3)] + [
+            (f"scene {i + 1} middle {(t0 + t1) / 2:.1f}s: " + str(spec["scenes"][i].get("text") or spec["scenes"][i].get("kicker") or
+                                                               ("card" if "card" in spec["scenes"][i] else "no words"))[:38], (t0 + t1) / 2)
+            for i, (t0, t1) in enumerate(spans)]):
+        f = tmp / f"{k:02d}.jpg"
+        _ff(["-ss", f"{min(total - 0.05, t):.2f}", "-i", str(video), "-frames:v", "1", "-vf", "scale=360:-1", str(f)])
+        shots.append((label, f))
+    shots += [("cover", folder / "reel-cover.jpg"), ("cover as the grid shows it", folder / "reel-cover-grid.jpg")]
+    _sheet(shots, out, cell=360, cols=6)
+    shutil.rmtree(tmp, ignore_errors=True)
+    return out
+
+
 def cmd_show(a):
-    """show <ws> --post P [--sizes ..]   every tile of a post on one sheet
+    """show <ws> --post P [--sizes ..]   every tile of a post on one sheet; for a reel post, its frame sheet and cover
        show <ws> --unused EVENT          the photos of an event not yet used in any post
-       show <ws> --photo EVENT/ID [--box x,y,w,h]   one photo large, or a zoomed part of it, to read small text"""
+       show <ws> --photo EVENT/ID [--box x,y,w,h]   one photo large, or a part of it to read small text. --box is fractions
+                                         0 to 1 of the picture: left, top, width, height (0.4,0.6,0.2,0.2 is a fifth-wide square
+                                         low in the middle). Before `finish` the original upload is shown.
+       show <ws> --clip EVENT/ID [--every S]   frames of a clip, one every S seconds (default 12 frames)
+       A bare ID works when the workspace holds one event."""
     ws = pathlib.Path(a.workspace)
     out = ws / "99_Log" / "look"
     if a.post:
         folder = post_dir(ws, a.post)
         post = jread(folder / "post.json")
         sizes = a.sizes.split(",")
-        _sheet([(m["file"], folder / m["file"]) for s in sizes for m in post.get("media", []) if m["size"] == s],
-               out / f"{folder.name}_{'-'.join(sizes)}.jpg", cols=max(2, min(5, len({t['out'] for t in post['tiles']}))))
+        tiles = [(m["file"], folder / m["file"]) for s in sizes for m in post.get("media", []) if m["size"] == s]
+        shown = []
+        if tiles:
+            _sheet(tiles, out / f"{folder.name}_{'-'.join(sizes)}.jpg", cols=max(2, min(5, len({t['out'] for t in post['tiles']}))))
+            shown.append(1)
+        if post.get("reel") and (folder / "reel.mp4").exists():
+            _reel_sheet(ws, folder, post, out / f"{folder.name}_reel.jpg")
+            for f in ("reel-cover.jpg", "reel-cover-grid.jpg"):
+                if (folder / f).exists():
+                    print(folder / f)
+            shown.append(1)
+        if post.get("stories") and (folder / "stories-preview.jpg").exists():
+            print(folder / "stories-preview.jpg")
+            shown.append(1)
+        if not shown:
+            sys.exit("nothing to show: this post has no rendered tiles in " + ",".join(sizes) + ", no reel.mp4 and no stories yet")
     elif a.unused:
-        man = jread(ws / "03_Library" / a.unused / "manifest.json")
+        man = jread(ws / "03_Library" / a.unused / "manifest.json") or sys.exit(f"no library for {a.unused}: run `finish` first")
         _sheet([(f"{x['id']}  {x.get('scene', '')[:60]}", ws / "03_Library" / a.unused / x["clean"]) for x in man["assets"]
                 if x.get("clean") and x.get("usable", True) and not x.get("used_in")], out / f"{a.unused}_unused.jpg", cols=3, cell=720)
     elif a.photo:
-        ev, aid = a.photo.split("/")
-        man = jread(ws / "03_Library" / ev / "manifest.json")
-        x = next(x for x in man["assets"] if x["id"] == aid)
-        im = ImageOps.exif_transpose(Image.open(ws / "03_Library" / ev / x["clean"])).convert("RGB")
+        ev, aid = _asset_ref(ws, a.photo)
+        man = jread(ws / "03_Library" / ev / "manifest.json") or {"assets": []}
+        x = next((x for x in man["assets"] if x["id"] == aid and x.get("clean")), None)
+        src = ws / "03_Library" / ev / x["clean"] if x and (ws / "03_Library" / ev / x["clean"]).exists() else _raw_file(ws, ev, aid)
+        if not src:
+            sys.exit(f"no photo {aid} in {ev}")
+        im = ImageOps.exif_transpose(Image.open(src)).convert("RGB")
         if a.box:
-            bx, by, bw, bh = [float(v) for v in a.box.split(",")]
-            im = im.crop((int(bx * im.width), int(by * im.height), int((bx + bw) * im.width), int((by + bh) * im.height)))
+            try:
+                bx, by, bw, bh = [float(v) for v in a.box.split(",")]
+            except ValueError:
+                sys.exit("--box is four fractions of the picture, 0 to 1: x,y,w,h")
+            if not (0 <= bx < 1 and 0 <= by < 1 and 0 < bw <= 1 and 0 < bh <= 1):
+                sys.exit("--box is four fractions of the picture, 0 to 1: x,y,w,h (not pixels)")
+            im = im.crop((int(bx * im.width), int(by * im.height), int(min(1, bx + bw) * im.width), int(min(1, by + bh) * im.height)))
         im.thumbnail((2000, 2000))
         out.mkdir(parents=True, exist_ok=True)
-        im.save(out / f"{ev}_{aid}{'_part' if a.box else ''}.jpg", quality=92)
-        print(out / f"{ev}_{aid}{'_part' if a.box else ''}.jpg")
+        name = out / f"{ev}_{aid}{'_part_' + a.box.replace(',', '-') if a.box else ''}.jpg"
+        im.save(name, quality=92)
+        print(name)
     elif a.clip:
-        ev, aid = a.clip.split("/")
+        ev, aid = _asset_ref(ws, a.clip)
         man = jread(ws / "03_Library" / ev / "manifest.json", {"assets": []})
-        x = next((x for x in man["assets"] if x["id"] == aid), None)
+        x = next((x for x in man["assets"] if x["id"] == aid and x.get("file")), None)
         src = ws / "03_Library" / ev / x["file"] if x else next(iter((ws / "02_Inbox" / ev).glob(f"*/raw/{aid}.*")), None)
         if not src:
             sys.exit(f"no clip {aid} in {ev}")
         secs = float(probe_video(src).get("seconds") or 1)
         n = int(min(24, max(6, secs / max(0.25, a.every)))) if a.every else 12
-        tmp = out / f"_{aid}"
+        tag = f"_every{a.every:g}s" if a.every else ""
+        tmp = out / f"_{ev}_{aid}{tag}"
         tmp.mkdir(parents=True, exist_ok=True)
         shots = []
         for i in range(n):
@@ -1062,7 +1239,7 @@ def cmd_show(a):
             f = tmp / f"{i:02d}.jpg"
             _ff(["-ss", f"{t:.2f}", "-i", str(src), "-frames:v", "1", "-vf", "scale=-2:640", str(f)])
             shots.append((f"{t:.1f}s", f))
-        _sheet(shots, out / f"{ev}_{aid}_clip.jpg", cell=360, cols=6)
+        _sheet(shots, out / f"{ev}_{aid}_clip{tag}.jpg", cell=360, cols=6)
         shutil.rmtree(tmp, ignore_errors=True)
     else:
         sys.exit("give --post, --unused, --photo or --clip")
@@ -1083,42 +1260,61 @@ def _font(kit, size, weight=500):
     return ImageFont.load_default(size)
 
 
-def _text_layer(kit, W, H, sc, accent):
-    """Transparent PNG with the scene's words: a small kicker, a headline, optional accent word in the brand colour."""
-    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    text, kicker = sc.get("text", ""), sc.get("kicker", "")
-    if not (text or kicker):
-        return im
-    d = ImageDraw.Draw(im)
-    big, small = _font(kit, int(sc.get("text_size", 96))), _font(kit, 36, 400)
-    margin, maxw = 72, W - 144
+def _wrap(d, text, font, maxw):
     lines, cur = [], ""
     for word in text.split():
         t = (cur + " " + word).strip()
-        if d.textlength(t, font=big) <= maxw:
+        if d.textlength(t, font=font) <= maxw or not cur:
             cur = t
         else:
             lines.append(cur)
             cur = word
     if cur:
         lines.append(cur)
-    lh = int(big.size * 1.12)
-    block = len(lines) * lh + (56 if kicker else 0)
+    return lines
+
+
+TEXT_AT = ("top", "middle", "bottom", "grid")   # grid: the lower part of what the profile grid shows (rows 240 to 1680)
+
+
+def _text_layer(kit, W, H, sc, accent):
+    """Transparent PNG with the scene's words: a small kicker, a headline, optional accent word in the brand colour.
+    `plate: true` lays a soft dark band behind the whole block, for words over busy backgrounds (a banner with its own lettering)."""
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    text, kicker = sc.get("text", ""), sc.get("kicker", "")
+    if not (text or kicker):
+        return im
+    d = ImageDraw.Draw(im)
+    big, small = _font(kit, int(sc.get("text_size", 96))), _font(kit, int(sc.get("kicker_size", 48)), 400)
+    margin, maxw = 72, W - 144
+    lines = _wrap(d, text, big, maxw)
+    klines = _wrap(d, kicker, small, maxw - 28)   # a kicker wraps too: a long event name must never run off the frame
+    lh, klh = int(big.size * 1.12), int(small.size * 1.3)
+    kick_h = len(klines) * klh + (18 if lines else 0) if kicker else 0
+    block = kick_h + (len(lines) * (lh + 6) - 6 if lines else 0)
     place = sc.get("text_at", "bottom")
-    y0 = {"top": 260, "middle": (H - block) // 2, "bottom": H - 420 - block}[place]
-    grad = Image.new("L", (1, H), 0)
-    for y in range(H):
-        dist = abs(y - (y0 + block / 2)) / (block / 2 + 260)
-        grad.putpixel((0, y), int(150 * max(0, 1 - dist)))
+    if place not in TEXT_AT:
+        sys.exit(f"text_at must be one of {', '.join(TEXT_AT)}, not {place!r}")
+    y0 = {"top": 260, "middle": (H - block) // 2, "bottom": H - 420 - block, "grid": int(H * 1680 / 1920) - 70 - block}[place]
+    ys = np.arange(H, dtype=np.float32)
+    alpha = 150 * np.clip(1 - np.abs(ys - (y0 + block / 2)) / (block / 2 + 260), 0, 1)
+    if sc.get("plate"):
+        pad, feather = 60, 170
+        out_by = np.maximum(np.maximum((y0 - pad) - ys, ys - (y0 + block + pad)), 0)
+        band = 175 * np.clip(1 - out_by / feather, 0, 1) ** 2
+        alpha = np.maximum(alpha, band)
     shade = Image.new("RGBA", (W, H), (0, 0, 0, 255))
-    shade.putalpha(grad.resize((W, H)))
+    shade.putalpha(Image.fromarray(np.repeat(alpha.astype(np.uint8)[:, None], W, axis=1), "L"))
     im = Image.alpha_composite(im, shade)
     d = ImageDraw.Draw(im)
     y = y0
     if kicker:
-        d.rectangle((margin, y + 12, margin + 14, y + 26), fill=accent)
-        d.text((margin + 28, y), kicker, font=small, fill="white")
-        y += 56
+        sq = int(small.size * 0.34)
+        d.rectangle((margin, y + int(small.size * 0.38), margin + sq, y + int(small.size * 0.38) + sq), fill=accent)
+        for kl in klines:
+            d.text((margin + sq + 16, y), kl, font=small, fill="white")
+            y += klh
+        y += 18 if lines else 0
     # the accent is an exact phrase, set in white on a plate of the brand colour so it reads on any footage
     acc = str(sc.get("accent", "")).split()
     flat = [w for ln in lines for w in ln.split()]
@@ -1141,12 +1337,143 @@ def _text_layer(kit, W, H, sc, accent):
     return im
 
 
+def _fxy(v, default):
+    """A focus point as fractions [x, y] of the picture. Takes [0.5, 0.4], "50% 40%" or nothing (the default)."""
+    if v in (None, "", []):
+        return [float(default[0]), float(default[1])]
+    if isinstance(v, str):
+        x, y = [float(t.strip("% ")) for t in v.replace(",", " ").split()[:2]]
+        return [x / 100, y / 100] if "%" in v or max(x, y) > 1 else [x, y]
+    x, y = float(v[0]), float(v[1])
+    return [x / 100, y / 100] if max(x, y) > 1 else [x, y]
+
+
+def _library_asset(ws, path):
+    """The manifest entry behind a 03_Library/<event>/<folder>/<id>.<ext> path, or {}."""
+    m = re.match(r"03_Library/([^/]+)/[^/]+/([^/.]+)\.", str(path))
+    if not m:
+        return {}, None
+    man = jread(pathlib.Path(ws) / "03_Library" / m.group(1) / "manifest.json", {"assets": []})
+    return next((x for x in man["assets"] if x["id"] == m.group(2)), {}), m.group(1)
+
+
+def _ease(t):
+    t = min(1.0, max(0.0, t))
+    return t * t * t * (t * (6 * t - 15) + 10)   # smootherstep: starts and lands without a jolt
+
+
+def _push_frames(im, n, W, H, focus, zoom, move, settle=0.9):
+    """Frames of an eased push from the widest 9:16 window to one `zoom` times closer, ending on the focus point
+    (move "out" plays it backwards). Sub-pixel windows, so even a 6x push does not shimmer."""
+    iw, ih = im.size
+    r = W / H
+    cw0, ch0 = (iw, iw / r) if iw / ih < r else (ih * r, ih)
+    fx, fy = focus[0] * iw, focus[1] * ih
+
+    def window(cw):
+        ch = cw / r
+        return min(max(fx - cw / 2, 0), iw - cw), min(max(fy - ch / 2, 0), ih - ch)
+    x0, y0 = window(cw0)
+    cw1 = cw0 / zoom
+    x1, y1 = window(cw1)
+    p0, p1 = ((fx - x0) / cw0, (fy - y0) / ch0), ((fx - x1) / cw1, (fy - y1) / (cw1 / r))
+    for k in range(n):
+        t = k / max(1, n - 1)
+        e = _ease(t / settle)
+        if move == "out":
+            e = 1 - _ease(t / settle)
+        cw = cw0 * zoom ** (-e)
+        ch = cw / r
+        px, py = p0[0] + (p1[0] - p0[0]) * e, p0[1] + (p1[1] - p0[1]) * e
+        x = min(max(fx - px * cw, 0), iw - cw)
+        y = min(max(fy - py * ch, 0), ih - ch)
+        yield im.resize((W, H), Image.LANCZOS, box=(x, y, x + cw, y + ch))
+
+
+def _ff_pipe(args, frames, W, H, FPS):
+    """ffmpeg fed with raw RGB frames on stdin (input 0)."""
+    p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS),
+                          "-i", "-", *args], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        for fr in frames:
+            p.stdin.write(fr.convert("RGB").tobytes())
+        p.stdin.close()
+    except BrokenPipeError:
+        pass
+    err = p.stderr.read().decode(errors="replace")
+    if p.wait():
+        sys.exit("ffmpeg failed: " + err[-600:])
+
+
+SR = 44100
+
+
+def _pcm(src, start=0.0, seconds=None, af=""):
+    """A file's sound as float32 stereo samples at 44.1 kHz."""
+    r = subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", f"{float(start):.3f}", *(["-t", f"{seconds:.3f}"] if seconds else []),
+                        "-i", str(src), "-vn", *(["-af", af] if af else []), "-f", "f32le", "-ac", "2", "-ar", str(SR), "-"],
+                       capture_output=True)
+    return np.frombuffer(r.stdout, dtype=np.float32).reshape(-1, 2).copy() if r.stdout else np.zeros((0, 2), np.float32)
+
+
+def _write_wav(x, path):
+    p = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "f32le", "-ac", "2", "-ar", str(SR), "-i", "-",
+                        "-c:a", "pcm_s16le", str(path)], input=np.ascontiguousarray(x, dtype=np.float32).tobytes(), capture_output=True)
+    if p.returncode:
+        sys.exit("ffmpeg failed: " + p.stderr.decode()[-400:])
+
+
+def _xfade_join(parts, xf):
+    """Join sound pieces with equal-power crossfades of xf samples."""
+    out = parts[0]
+    for b in parts[1:]:
+        k = min(xf, len(out) // 2, len(b) // 2)
+        if k < 2:
+            out = np.concatenate([out, b])
+            continue
+        t = np.linspace(0, np.pi / 2, k, dtype=np.float32)[:, None]
+        out = np.concatenate([out[:-k], out[-k:] * np.cos(t) + b[:k] * np.sin(t), b[k:]])
+    return out
+
+
+def _loudness(path):
+    """Integrated loudness (LUFS) and true peak of a sound file, from ffmpeg's loudnorm measurement."""
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-af", "loudnorm=I=-20:TP=-2:print_format=json",
+                        "-f", "null", "-"], capture_output=True, text=True)
+    m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", r.stderr)
+    return json.loads(m.group(0)) if m else {}
+
+
+def _normalise(src, out, lufs, total, tp=-1.5, fade_out=0.8):
+    """One loudness for the whole track (two passes, linear: the mix's own balance is kept), then a fade-out at the end."""
+    m = _loudness(src)
+    tail = f"afade=t=out:st={max(0, total - fade_out):.3f}:d={fade_out},atrim=0:{total:.3f}"
+    if not m or m.get("input_i") in (None, "-inf"):
+        _ff(["-i", str(src), "-af", tail, "-ar", str(SR), str(out)])
+        return
+    ln = (f"loudnorm=I={lufs}:TP={tp}:LRA=11:measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}"
+          f":measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true")
+    _ff(["-i", str(src), "-af", f"{ln},aresample={SR},{tail}", "-ar", str(SR), "-c:a", "pcm_s16le", str(out)])
+
+
 def cmd_reel(a):
-    """post.json `reel`: {scenes: [...], fade: 0.35, keep_audio: false}. Each scene is one of
-      {photo: "03_Library/..jpg", seconds, move: in|out|left|right|up|down|still, focus: "50% 40%", kicker, text, accent, text_at}
-      {clip:  "03_Library/../video/x.mp4", start, seconds, focus, speed, kicker, text, accent, text_at}
+    """post.json `reel`: {scenes: [...], fade: 0.35, keep_audio: false, room_tone: true, sound: {file, start, name}, cover: {...}}.
+    Each scene is one of
+      {photo: "03_Library/..jpg", seconds, move: in|out|left|right|up|down|still, zoom, focus, kicker, text, accent, text_at, plate}
+         zoom: how much closer the push ends (in/out), 1.1 by default, up to 6. focus: the point it ends on, [x, y] as
+         fractions of the picture (or "50% 40%"); by default the photo's own focus from the library. Above zoom 1.5 the
+         original upload is used when it is larger than the library copy, so the last frame stays sharp.
+      {clip:  "03_Library/../video/x.mp4", start, seconds, focus, speed, sound, volume, kicker, text, accent, text_at, plate}
       {card:  {template, data}, seconds}        a kit tile in story size, held still (title or end card)
-    Output: reel.mp4 (1080x1920, 30 fps), reel-cover.jpg and reel-frames.jpg, a strip of frames to look at."""
+    Words: text_at is top, middle, bottom or grid (the lower part of what the profile grid shows). plate: true puts a soft
+    dark band behind the words. The first scene's words are in place by 0.25 s.
+    Sound: clips with sound: true (or keep_audio) keep what the camera heard. A room-tone bed made from those clips' own
+    sound runs under the whole reel so photo scenes never drop to silence (room_tone: false turns it off); the track is
+    normalised once to about -20 LUFS. No music is ever put in reel.mp4. With sound.file, reel-review-with-sound.mp4 has the
+    song from sound.start with the event sound 12 dB under it, at about -14 LUFS.
+    Cover: {photo|at|card, focus, kicker, text, accent, text_at (default grid), plate (default true)}.
+    Output: reel.mp4 (1080x1920, 30 fps), reel-cover.jpg, reel-cover-grid.jpg and reel-frames.jpg (0.3 s, then the start,
+    middle and end of every scene)."""
     ws = pathlib.Path(a.workspace)
     folder = post_dir(ws, a.post)
     post = jread(folder / "post.json")
@@ -1155,17 +1482,22 @@ def cmd_reel(a):
     W, H, FPS = 1080, 1920, 30
     tok = jread(kit / "tokens.json", {})
     accent = spec.get("accent_colour") or next((v for k, v in _walk(tok) if isinstance(v, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", v) and "red" in k.lower()), "#E5352B")
-    tmp = folder / "_reel"
+    tmp = (folder / "_reel").resolve()
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
     grade = "eq=contrast=1.06:saturation=1.10:gamma=1.02,unsharp=5:5:0.5"
-    # words fade in and rise once, 450 ms, no bounce (the kit's motion rule)
-    words_in = "[1:v]format=rgba,fade=t=in:st=0.15:d=0.45:alpha=1[tx];[v][tx]overlay=x=0:y='36*pow(1-min(1\\,max(0\\,(t-0.15)/0.45))\\,3)':eval=frame,format=yuv420p"
+
+    def words_in(first):
+        # words fade in and rise once, no bounce (the kit's motion rule); on the opening scene they are in place by 0.25 s
+        st, d = (0.0, 0.25) if first else (0.15, 0.45)
+        return (f"[1:v]format=rgba,fade=t=in:st={st}:d={d}:alpha=1[tx];[v][tx]overlay=x=0:"
+                f"y='36*pow(1-min(1\\,max(0\\,(t-{st})/{d}))\\,3)':eval=frame,format=yuv420p")
     segs, durs = [], []
     for i, sc in enumerate(spec["scenes"]):
         dur = float(sc.get("seconds", 2.5))
         seg, n = tmp / f"s{i:02d}.mp4", int(round(dur * FPS))
-        fx, fy = [float(v.strip("% ")) / 100 for v in (sc.get("focus") or "50% 45%").split()]
+        asset, ev = _library_asset(ws, sc.get("photo") or sc.get("clip") or "")
+        fx, fy = _fxy(sc.get("focus"), asset.get("focus") if "photo" in sc and asset.get("focus") else [0.5, 0.45])
         if "card" in sc:
             png = tmp / f"s{i:02d}.jpg"
             data = dict(sc["card"].get("data", {}))
@@ -1179,33 +1511,58 @@ def cmd_reel(a):
             _text_layer(kit, W, H, sc, accent).save(overlay)
             if "photo" in sc:
                 src = ws / sc["photo"]
-                im = ImageOps.exif_transpose(Image.open(src)).convert("RGB")
-                # cut a 9:16 window around the focus, a little larger than needed so the move has room
-                r = W / H
-                cw, ch = (im.width, im.width / r) if im.width / im.height < r else (im.height * r, im.height)
-                x = min(max(fx * im.width - cw / 2, 0), im.width - cw)
-                y = min(max(fy * im.height - ch / 2, 0), im.height - ch)
-                base = im.crop((int(x), int(y), int(x + cw), int(y + ch))).resize((W * 2, H * 2), Image.LANCZOS)
-                still = tmp / f"s{i:02d}_src.jpg"
-                base.save(still, quality=95)
-                mv, z = sc.get("move", "in"), 0.10
-                cx, cy = "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
-                pan = f"(iw-iw/zoom)*on/{n}"
-                zp = {"in": f"z='1+{z}*on/{n}':x='{cx}':y='{cy}'", "out": f"z='{1 + z}-{z}*on/{n}':x='{cx}':y='{cy}'",
-                      "left": f"z='{1 + z}':x='(iw-iw/zoom)-{pan}':y='{cy}'", "right": f"z='{1 + z}':x='{pan}':y='{cy}'",
-                      "up": f"z='{1 + z}':x='{cx}':y='(ih-ih/zoom)-(ih-ih/zoom)*on/{n}'", "down": f"z='{1 + z}':x='{cx}':y='(ih-ih/zoom)*on/{n}'",
-                      "still": f"z='1':x='0':y='0'"}[mv]
-                _ff(["-loop", "1", "-i", str(still), "-loop", "1", "-i", str(overlay), "-filter_complex",
-                     f"[0:v]zoompan={zp}:d={n}:s={W}x{H}:fps={FPS},{grade}[v];{words_in}",
-                     "-frames:v", str(n), "-c:v", "libx264", "-crf", "18", str(seg)])
+                mv = sc.get("move", "in")
+                zoom = min(6.0, max(1.0, float(sc.get("zoom", 1.10))))
+                if mv in ("in", "out"):
+                    if zoom > 1.5 and asset.get("batch") and ev:
+                        raw = _raw_file(ws, ev, asset["id"])
+                        if raw and raw.suffix.lower() in PHOTO:
+                            with Image.open(raw) as r0, Image.open(src) as c0:
+                                if r0.width * r0.height > c0.width * c0.height:
+                                    src = raw
+                    im = ImageOps.exif_transpose(Image.open(src)).convert("RGB")
+                    r = W / H
+                    ch0 = im.width / r if im.width / im.height < r else im.height
+                    k = H * zoom * 1.05 / ch0   # no more pixels than the closest frame needs
+                    if k < 1:
+                        im = im.resize((max(W, int(im.width * k)), max(H, int(im.height * k))), Image.LANCZOS)
+                    if src != ws / sc["photo"]:
+                        im = auto_tone(im)   # the original gets the same clean-up as the library copy
+                    _ff_pipe(["-loop", "1", "-i", str(overlay), "-filter_complex", f"[0:v]{grade}[v];{words_in(i == 0)}",
+                              "-frames:v", str(n), "-c:v", "libx264", "-crf", "17", str(seg)],
+                             _push_frames(im, n, W, H, [fx, fy], zoom, mv), W, H, FPS)
+                else:
+                    im = ImageOps.exif_transpose(Image.open(src)).convert("RGB")
+                    # cut a 9:16 window around the focus, a little larger than needed so the move has room
+                    r = W / H
+                    cw, ch = (im.width, im.width / r) if im.width / im.height < r else (im.height * r, im.height)
+                    x = min(max(fx * im.width - cw / 2, 0), im.width - cw)
+                    y = min(max(fy * im.height - ch / 2, 0), im.height - ch)
+                    base = im.crop((int(x), int(y), int(x + cw), int(y + ch))).resize((W * 2, H * 2), Image.LANCZOS)
+                    still = tmp / f"s{i:02d}_src.jpg"
+                    base.save(still, quality=95)
+                    z = zoom - 1 if "zoom" in sc else 0.10
+                    cx, cy = "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
+                    pan = f"(iw-iw/zoom)*on/{n}"
+                    zp = {"left": f"z='{1 + z}':x='(iw-iw/zoom)-{pan}':y='{cy}'", "right": f"z='{1 + z}':x='{pan}':y='{cy}'",
+                          "up": f"z='{1 + z}':x='{cx}':y='(ih-ih/zoom)-(ih-ih/zoom)*on/{n}'", "down": f"z='{1 + z}':x='{cx}':y='(ih-ih/zoom)*on/{n}'",
+                          "still": f"z='1':x='0':y='0'"}.get(mv) or sys.exit(f"scene {i + 1}: move must be in, out, left, right, up, down or still")
+                    _ff(["-loop", "1", "-i", str(still), "-loop", "1", "-i", str(overlay), "-filter_complex",
+                         f"[0:v]zoompan={zp}:d={n}:s={W}x{H}:fps={FPS},{grade}[v];{words_in(i == 0)}",
+                         "-frames:v", str(n), "-c:v", "libx264", "-crf", "18", str(seg)])
             else:
                 src, sp = ws / sc["clip"], float(sc.get("speed", 1))
                 _ff(["-ss", str(sc.get("start", 0)), "-t", f"{dur * sp}", "-i", str(src), "-loop", "1", "-i", str(overlay), "-filter_complex",
                      f"[0:v]setpts=PTS/{sp},fps={FPS},scale={W}:{H}:force_original_aspect_ratio=increase,"
-                     f"crop={W}:{H}:(iw-{W})*{fx}:(ih-{H})*{fy},{grade}[v];{words_in}",
+                     f"crop={W}:{H}:(iw-{W})*{fx}:(ih-{H})*{fy},{grade}[v];{words_in(i == 0)}",
                      "-an", "-t", f"{dur}", "-c:v", "libx264", "-crf", "18", str(seg)])
         segs.append(seg)
-        durs.append(float(probe_video(seg).get("seconds") or dur))
+        # exact length (probe_video rounds to 0.1 s, which drifts the cuts off the beat)
+        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(seg)], capture_output=True, text=True)
+        try:
+            durs.append(min(n / FPS, float(r.stdout.strip())))
+        except ValueError:
+            durs.append(n / FPS)
     fade = float(spec.get("fade", 0.35))
     out = folder / "reel.mp4"
     starts = [0.0]
@@ -1227,26 +1584,53 @@ def cmd_reel(a):
             last = f"[x{i}]"
         _ff([*inputs, "-filter_complex", ";".join(chain), "-map", last, "-c:v", "libx264", "-crf", "19", "-pix_fmt", "yuv420p", str(tmp / "joined.mp4")])
     total = float(probe_video(tmp / "joined.mp4").get("seconds") or sum(durs))
-    # the event's own sound: clip scenes with "sound": true (or reel keep_audio) keep what the camera heard, placed where the scene plays
-    own = None
-    if any(("clip" in sc) and (sc.get("sound") or spec.get("keep_audio")) for sc in spec["scenes"]):
-        parts = []
-        for i, sc in enumerate(spec["scenes"]):
-            seglen = max(0.05, (starts[i + 1] if i + 1 < len(starts) else total) - starts[i])
-            w = tmp / f"a{i:02d}.wav"
-            src = ws / sc["clip"] if "clip" in sc else None
-            if src and (sc.get("sound") or spec.get("keep_audio")) and probe_video(src).get("has_audio"):
-                sp = float(sc.get("speed", 1))
-                tempo = f"atempo={min(2.0, max(0.5, sp))}," if sp != 1 else ""
-                vol = float(sc.get("volume", 1))
-                _ff(["-ss", str(sc.get("start", 0)), "-t", f"{seglen * sp + 0.2}", "-i", str(src), "-vn", "-af",
-                     f"{tempo}volume={vol},afade=t=in:d=0.06,apad", "-t", f"{seglen:.3f}", "-ar", "44100", "-ac", "2", str(w)])
-            else:
-                _ff(["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", f"{seglen:.3f}", str(w)])
-            parts.append(w)
-        (tmp / "a.txt").write_text("".join(f"file '{w}'\n" for w in parts))
+    # The event's own sound. Clip scenes with "sound": true (or reel keep_audio) keep what the camera heard, placed where the
+    # scene plays, at a moderate level; under the whole reel runs a room-tone bed made from those same clips (crossfaded,
+    # looped, filtered, low), so photo scenes are never dead air. One loudness for the whole track. Never music.
+    own, bed_used = None, False
+    kept = [i for i, sc in enumerate(spec["scenes"]) if "clip" in sc and (sc.get("sound") or spec.get("keep_audio"))
+            and probe_video(ws / sc["clip"]).get("has_audio")]
+    if kept:
+        N = int(round(total * SR))
+        mix = np.zeros((N, 2), np.float32)
+        for i in kept:
+            sc = spec["scenes"][i]
+            seglen = max(0.05, (starts[i + 1] + fade if i + 1 < len(starts) else total) - starts[i])
+            sp = float(sc.get("speed", 1))
+            tempo = f"atempo={min(2.0, max(0.5, sp))}" if sp != 1 else ""
+            x = _pcm(ws / sc["clip"], sc.get("start", 0), seglen * sp + 0.2, tempo)[: int(seglen * SR)]
+            if not len(x):
+                continue
+            ramp = min(len(x) // 2, int(0.08 * SR))
+            env = np.ones(len(x), np.float32)
+            env[:ramp] = np.linspace(0, 1, ramp)
+            env[len(x) - ramp:] = np.linspace(1, 0, ramp)
+            a0 = int(starts[i] * SR)
+            lvl = float(np.sqrt((x ** 2).mean())) or 1.0   # every clip at the same level first, so no clip jumps out
+            x = (x * env[:, None] * (0.1 / lvl) * float(sc.get("volume", 1)))[: N - a0]
+            mix[a0:a0 + len(x)] += x
+        if spec.get("room_tone", True):
+            pieces = []
+            for src in dict.fromkeys(ws / spec["scenes"][i]["clip"] for i in kept):
+                x = _pcm(src, 0, None, "highpass=f=90,lowpass=f=5000")
+                if len(x) > SR // 2:
+                    pieces.append(x[int(0.05 * SR): len(x) - int(0.05 * SR)])
+            if pieces:
+                xf = int(0.3 * SR)
+                unit = _xfade_join(pieces, xf)
+                bed = unit
+                while len(bed) < N + xf:
+                    bed = _xfade_join([bed, unit], xf)
+                bed = bed[:N]
+                rms = float(np.sqrt((bed ** 2).mean())) or 1.0
+                mix += bed * (0.1 * 10 ** (-7 / 20) / rms)   # about 7 dB under the clips' own sound
+                bed_used = True
+        _write_wav(mix, tmp / "own_mix.wav")
+        # a gentle compressor evens out claps and voices before the one loudness pass
+        _ff(["-i", str(tmp / "own_mix.wav"), "-af", "acompressor=threshold=-26dB:ratio=3:attack=15:release=250:makeup=2",
+             "-c:a", "pcm_s16le", str(tmp / "own_raw.wav")])
         own = tmp / "own.wav"
-        _ff(["-f", "concat", "-safe", "0", "-i", str(tmp / "a.txt"), "-af", "loudnorm=I=-16:TP=-1.5", "-ar", "44100", str(own)])
+        _normalise(tmp / "own_raw.wav", own, -20, total, tp=-2.0)
     music = spec.get("music")
     if own and not music:
         _ff(["-i", str(tmp / "joined.mp4"), "-i", str(own), "-map", "0:v", "-map", "1:a", "-t", f"{total}", "-c:v", "copy",
@@ -1261,9 +1645,23 @@ def cmd_reel(a):
     review = None
     sound = spec.get("sound") or {}
     if not music and sound.get("file") and (ws / sound["file"]).exists():
+        # the review copy: the chosen song from its start point, the event sound about 12 dB under it, about -14 LUFS
         review = folder / "reel-review-with-sound.mp4"
-        _ff(["-i", str(tmp / "joined.mp4"), "-ss", str(sound.get("start", 0)), "-i", str(ws / sound["file"]), "-map", "0:v", "-map", "1:a",
-             "-af", f"afade=t=out:st={max(0, total - 0.6):.2f}:d=0.6", "-t", f"{total}", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", str(review)])
+        song = tmp / "song.wav"
+        _ff(["-ss", str(sound.get("start", 0)), "-t", f"{total:.3f}", "-i", str(ws / sound["file"]), "-vn", "-af", "apad",
+             "-t", f"{total:.3f}", "-ar", str(SR), "-ac", "2", str(song)])
+        li = float(_loudness(song).get("input_i") or -14)
+        parts = [f"[0:a]volume={-14 - li:.2f}dB[s]"]
+        if own:
+            le = float(_loudness(own).get("input_i") or -20)
+            parts.append(f"[1:a]volume={-26 - le:.2f}dB[e];[s][e]amix=inputs=2:normalize=0:duration=first[m]")
+        else:
+            parts.append("[s]anull[m]")
+        _ff(["-i", str(song), *(["-i", str(own)] if own else []), "-filter_complex", ";".join(parts), "-map", "[m]",
+             "-ar", str(SR), "-c:a", "pcm_s16le", str(tmp / "review_raw.wav")])
+        _normalise(tmp / "review_raw.wav", tmp / "review.wav", -14, total, tp=-1.0, fade_out=0.8)
+        _ff(["-i", str(tmp / "joined.mp4"), "-i", str(tmp / "review.wav"), "-map", "0:v", "-map", "1:a", "-t", f"{total}",
+             "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(review)])
     elif not music and spec.get("review_music", True):
         try:
             bpm = float(spec.get("bpm", 110))
@@ -1275,11 +1673,15 @@ def cmd_reel(a):
         except Exception as e:
             review = None
             print("no review copy with music:", str(e)[:120], file=sys.stderr)
-    # frames to look at: start, middle and end of every scene
-    shots = []
+    # frames to look at: 0.3 s (what a scroller sees first), then the start, middle and end of every scene
+    shots, spans = [], []
+    f03 = tmp / "f_open.jpg"
+    _ff(["-ss", "0.30", "-i", str(out), "-frames:v", "1", "-vf", "scale=360:-1", str(f03)])
+    shots.append(("0.3s first look", f03))
     for i in range(len(durs)):
         t0 = starts[i] + (fade if i else 0)
         t1 = starts[i + 1] if i + 1 < len(starts) else total
+        spans.append([round(t0, 3), round(t1, 3)])
         for frac, tag in ((0.1, "start"), (0.5, "middle"), (0.9, "end")):
             f = tmp / f"f{i:02d}{tag}.jpg"
             _ff(["-ss", f"{min(total - 0.05, t0 + (t1 - t0) * frac):.2f}", "-i", str(out), "-frames:v", "1", "-vf", "scale=360:-1", str(f)])
@@ -1295,7 +1697,8 @@ def cmd_reel(a):
     else:
         if "photo" in cov:
             im = ImageOps.exif_transpose(Image.open(ws / cov["photo"])).convert("RGB")
-            cfx, cfy = [float(v.strip("% ")) / 100 for v in (cov.get("focus") or "50% 45%").split()]
+            casset, _ = _library_asset(ws, cov["photo"])
+            cfx, cfy = _fxy(cov.get("focus"), casset.get("focus") or [0.5, 0.45])
             r = W / H
             cw, ch = (im.width, im.width / r) if im.width / im.height < r else (im.height * r, im.height)
             x = min(max(cfx * im.width - cw / 2, 0), im.width - cw)
@@ -1306,16 +1709,20 @@ def cmd_reel(a):
             _ff(["-ss", f"{cover_t}", "-i", str(tmp / "joined.mp4"), "-frames:v", "1", "-q:v", "2", str(cover_file)])
         if cov.get("text") or cov.get("kicker"):
             base = Image.open(cover_file).convert("RGBA").resize((W, H))
-            layer = _text_layer(kit, W, H, {"text_at": "middle", **cov}, accent)
+            # by default the words sit low inside what the profile grid shows, on a soft dark band, clear of the face
+            layer = _text_layer(kit, W, H, {"text_at": "grid", "plate": True, **cov}, accent)
             Image.alpha_composite(base, layer.convert("RGBA")).convert("RGB").save(cover_file, quality=93)
     # what the profile grid shows of it: the middle 3:4
     Image.open(cover_file).convert("RGB").resize((W, H)).crop((0, 240, W, 1680)).save(folder / "reel-cover-grid.jpg", quality=90)
     _sheet(shots, folder / "reel-frames.jpg", cell=360, cols=6)
     shutil.rmtree(tmp, ignore_errors=True)
     post["media"] = [m for m in post.get("media", []) if not m["file"].startswith("reel")] + [
-        {"file": "reel.mp4", "size": "reel", "w": W, "h": H, "seconds": round(total, 2), "has_music": bool(music), "has_event_sound": bool(own)},
+        {"file": "reel.mp4", "size": "reel", "w": W, "h": H, "seconds": round(total, 2), "has_music": bool(music),
+         "has_event_sound": bool(own), "room_tone": bed_used, "scenes_at": spans},
         {"file": "reel-cover.jpg", "size": "reel-cover", "w": W, "h": H}] + (
-        [{"file": review.name, "size": "reel-review", "note": "placeholder track, for judging the edit only: never post this copy"}] if review else [])
+        [{"file": review.name, "size": "reel-review", "note": ("the chosen sound over the cut, for review only: never post this copy"
+                                                              if review.name.endswith("-with-sound.mp4") else
+                                                              "placeholder track, for judging the edit only: never post this copy")}] if review else [])
     post["format"] = "reel"
     post["check"] = {}
     _reopen(post)
@@ -1332,7 +1739,8 @@ def cmd_reel(a):
                     x["used_in"].append(post["id"])
             jwrite(mp, man)
     log(ws, step="reel", post=post["id"], seconds=round(total, 2))
-    print(json.dumps({"post": post["id"], "reel": "reel.mp4", "seconds": round(total, 2), "look_at": "reel-frames.jpg"}))
+    print(json.dumps({"post": post["id"], "reel": "reel.mp4", "seconds": round(total, 2), "event_sound": bool(own),
+                      "room_tone": bed_used, "look_at": "reel-frames.jpg"}))
 
 
 def cmd_stories(a):
@@ -1657,7 +2065,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def P(name, fn, *args):
-        s = sub.add_parser(name)
+        s = sub.add_parser(name, description=fn.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
         for arg in args:
             flags, kw = (arg, {}) if isinstance(arg, str) else arg
             s.add_argument(flags, **kw)
@@ -1697,7 +2105,8 @@ def main():
     P("setdate", cmd_setdate, "workspace", "post", ("--when", {"required": True}), O("--slot"), O("--by", default="agent"))
     P("pack", cmd_pack, "workspace", "out", ("--full", {"action": "store_true"}), ("--max-side", {"dest": "max_side", "type": int, "default": 2400}),
       ("--max-video-mb", {"dest": "max_video_mb", "type": float, "default": 25}))
-    P("show", cmd_show, "workspace", O("--post"), O("--unused"), O("--photo"), O("--box"), O("--clip"), ("--every", {"type": float, "default": 0}),
+    P("show", cmd_show, "workspace", O("--post"), O("--unused"), O("--photo"), O("--box", help="x,y,w,h as fractions 0 to 1 of the picture"), O("--clip"),
+      ("--every", {"type": float, "default": 0, "help": "seconds between clip frames"}),
       O("--sizes", default="portrait"))
     P("unpack", cmd_unpack, "zip", "workspace", ("--force", {"action": "store_true"}))
     P("reel", cmd_reel, "workspace", "post")
@@ -1708,6 +2117,8 @@ def main():
       ("--preview", {"action": "store_true"}))
     P("note", cmd_note, "workspace", "kind", "text", O("--post"), O("--by", default="agent"))
     a = ap.parse_args()
+    if getattr(a, "workspace", ""):  # every path below is built from this: make it absolute so ffmpeg lists, file URIs and cwd changes all agree
+        a.workspace = str(pathlib.Path(a.workspace).resolve())
     t0, ok = time.time(), True
     try:
         a.fn(a)

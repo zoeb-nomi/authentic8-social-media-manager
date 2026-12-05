@@ -22,6 +22,8 @@ Change an entry only when new evidence says so, and keep the evidence line. Revi
 - Trial reels show a reel to non-followers first: a low-risk way to test a new idea. The person turns this on when posting.
 - Sound: rising sounds show an up-arrow beside the track in the app, and the audio picker has a Trending list. | baseline: Buffer, Nov 2026. What is trending is looked up at the time and never stored here.
 
+- Who we compare with for sound and format: brands and event companies posting about events, awards and winners. Not the sport's fan pages. | ours: 117 such reels read 6 Dec 2026: a quarter sit on a named track, no track repeated, the ten strongest ran about 15 seconds. A keyword search returns reels up to two years old, so it shows the kind of sound, never what is rising this week.
+- What is rising this week comes from a current chart (daily India charts exist on the web) and Instagram's own Trending list. Read what a track's words mean before using it. | ours: 6 Dec 2026, a top-five India track was a violent battle song and was dropped for a children's event.
 - Never mix a commercial song into the video file. Instagram scans uploads and mutes, blocks or limits them, and a mixed-in song shows as original audio with none of the trend benefit. The sound is picked in the app when posting. Business accounts see a shorter music list, so check the sound exists for the account. | baseline: Audiodrome, Kompozy, Dec 2026.
 - A post published through the connector cannot be deleted through it. | ours: tested 5 Dec 2026.
 
@@ -40,6 +42,7 @@ Change an entry only when new evidence says so, and keep the evidence line. Revi
 - Posting to a company page through the Composio connector needs our own LinkedIn developer app approved for LinkedIn's Community Management API; the standard sign-in can post only as a person. Until then page posts are handed over. | baseline: Composio docs and tool notes, Dec 2026.
 
 ## YouTube Shorts
+- Sound on Shorts: no measured study or YouTube statement found that a trending or library sound changes reach. The upload tool has no way to attach a library sound; a person can add one in the YouTube app. So: clean file with its own event sound through the connector, a library sound by hand only if wanted, never a song mixed into the file. YouTube's help also says library music is free for personal, non-commercial use unless licensed, which is a second reason for a brand to stay on its own sound. | baseline: YouTube Help and API reference, read 5 Dec 2026.
 - Shorts can be up to 3 minutes, but a Short over 1 minute with claimed music is blocked. Keep ours under a minute and use YouTube's own sounds. | baseline: YouTube Help.
 - Since October 2026 YouTube favours original Shorts and holds back re-uploads. Upload our clean master with its own title, never a file saved from another app. | baseline: YouTube creator liaison.
 - Titles, hashtags and cadence: no measured evidence found. Use a plain searchable title.

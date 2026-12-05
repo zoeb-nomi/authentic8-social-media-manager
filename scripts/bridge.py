@@ -36,8 +36,12 @@ def _presign(payload):
 
 def _direct(url):
     """Short links redirect to storage; the chat's computer can reach the storage host but not the short link."""
-    r = requests.get(url, allow_redirects=False, timeout=30)
-    return r.headers.get("location") or url
+    if "cloudflarestorage.com" in url:
+        return url          # already direct; fetching it here would pull the whole file into memory
+    r = requests.get(url, allow_redirects=False, timeout=30, stream=True)
+    loc = r.headers.get("location")
+    r.close()
+    return loc or url
 
 
 def _find(obj, names):
