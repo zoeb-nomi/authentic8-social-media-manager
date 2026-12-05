@@ -22,6 +22,9 @@ Change an entry only when new evidence says so, and keep the evidence line. Revi
 - Trial reels show a reel to non-followers first: a low-risk way to test a new idea. The person turns this on when posting.
 - Sound: rising sounds show an up-arrow beside the track in the app, and the audio picker has a Trending list. | baseline: Buffer, Nov 2026. What is trending is looked up at the time and never stored here.
 
+- Never mix a commercial song into the video file. Instagram scans uploads and mutes, blocks or limits them, and a mixed-in song shows as original audio with none of the trend benefit. The sound is picked in the app when posting. Business accounts see a shorter music list, so check the sound exists for the account. | baseline: Audiodrome, Kompozy, Dec 2026.
+- A post published through the connector cannot be deleted through it. | ours: tested 5 Dec 2026.
+
 ## Instagram: stories
 - Longer sets hold people: fewer leave on each later frame, and reach rises with the number of frames. Plan 4 to 7 frames around an event rather than one. | baseline: exit 24% on frame 1 falling to 16% by frame 4 (Socialinsider 2025, older).
 - Replies and messages are thought to count for more than taps, so a sticker that asks for an answer earns its place. | baseline: weak, attributed to Mosseri without a quote.

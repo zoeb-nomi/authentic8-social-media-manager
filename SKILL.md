@@ -115,16 +115,17 @@ Show the work with the full wording per channel, and for a reel give the review 
 
 Nothing is posted without a person's yes on that post. When a post is approved and its time has come (now, or when you are next opened and `calendar` lists it as due), `publish <post>` writes the posting sheet: per channel, the file and the words. Send the files across once (Moving files) and reuse their storage keys for every channel. Then, channel by channel, through the Composio connector (search its tools; the first time in a session, say the name of the account you are about to post to and get a yes):
 
-- **Instagram** post, carousel or reel: create the media, then publish it. Then tell the person the taps left for them in the app: add the named sound, and send the collab invite if one was agreed.
+- **Instagram** post or carousel: create the media, then publish it. A post made this way cannot be deleted by you afterwards, only by a person in the app, so be sure before publishing. Tell the person if a collab invite was agreed, since they send it in the app.
+- **Instagram reel:** by hand in this version. The sound has to be picked inside Instagram at the moment of posting, and the right sound matters more to reach than saving a minute. Hand over `reel.mp4`, the cover, the caption and the exact name of the sound, and say in one line why that sound. Only a reel whose sound is its own recorded event sound, with no track to add, may go through the connector.
 - **Instagram stories:** a person posts these from the app following `stories-plan.md`, because stickers and sound cannot be added any other way. Hand over the frames and the plan.
-- **LinkedIn:** the page post with its own text and the PDF, image or video.
+- **LinkedIn:** the company page post with its own text and the PDF, image or video. If the connector cannot post as the page, hand it over by hand. Where a person on the team will also post, write them a separate version in their own voice: a person's post is not the company's post reworded.
 - **YouTube:** upload the clean reel as a Short with its title and description.
 - **Facebook:** the reel or photo with its text and the link.
 - **WhatsApp Channel:** by hand. Give the person the file and the one line.
 
 After each, record it: `publish <post> --done <channel> --url <link>` (or `--state handed-over` for the by-hand ones). If a channel is not connected, do not stall: hand that one over as a by-hand step and say which connection would automate it. Then close as described under Home, so the calendar shows what went out.
 
-A future date can be held by the platform only on Facebook and YouTube. For the rest, say that the post goes out when the manager is next opened on or after its time, or by the daily timer if the team has one set up.
+Posts go out when a person says post. Holding a post for a future time is not part of this version: keep the date on the calendar and post it when asked on or after that day.
 
 ## Audit bundle (builder only)
 
