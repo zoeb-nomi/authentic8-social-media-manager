@@ -1,13 +1,13 @@
-# Workspace and Drive structure (v0.5)
+# Workspace and Drive structure (v0.6)
 
 ```
 Authentic8 Social/
-  00_Config/     brand.md, peers.md, hooks.md, ledger.md (what works per channel, with evidence), learned.md (standing rules from feedback), settings.json, kits/<name>/ (optional extra kits from designers)
+  00_Config/     brand.md, peers.md, hooks.md, ledger.md (what works per channel, with evidence), channels.md (what goes where and how the story changes), learned.md (standing rules from feedback), settings.json, kits/<name>/ (optional extra kits from designers)
   01_Calendar/   calendar.json
   02_Inbox/      <event>/<YYYY-MM-DD_HHMM>/raw/*  intake.json  contact-sheet-N.jpg
   03_Library/    <event>/event.json  manifest.json  clean/  portrait/  square/  story/  video/
   04_Posts/      <YYYY-MM-DD_HHMM>_<slug>/   and   _drafts/<slug>/  (undated)
-                 post.json  caption.txt  portrait/  square/  story/  linkedin-carousel.pdf  reel.mp4  reel-cover.jpg  reel-frames.jpg
+                 post.json  caption.txt  portrait/  square/  story/  linkedin-carousel.pdf  reel.mp4  reel-review-with-music.mp4  reel-cover.jpg  reel-frames.jpg  stories/  stories-plan.md  stories-preview.jpg  captions-by-channel.md
   05_Research/   <YYYY-MM-DD>_<topic>.md   <YYYY-MM-DD>_outliers_<topic>.json
   99_Log/        runs.jsonl
 ```
@@ -30,7 +30,7 @@ File, from Claude: `people[], scene, tags[], quality_note, best_for[], focus, fo
 `assets[]`: tagged fields plus `batch, clean, crops{portrait,square,story}, crop_warnings{}, used_in[]` (video: `file, seconds, has_audio`)
 
 ## post.json
-`id, slot_id, event, post_at (null for a draft), timezone, test, channels[], format, kit, status, open_reason, why, research_refs[], hook, hooks_drafted[], caption, hashtags[], hashtags_basis, alt_text[] (one per tile), tiles[{template, out, data, theme?, sizes?}], claims[{line, source}], reel{scenes[], fade, music?}, tiles[].by_size{}, review_notes, missing_fields{}, media[], check{at, ok, problems[], blocks_approval[]}, feedback[{at, by, text, round, done}], history[]`
+`id, slot_id, event, post_at (null for a draft), timezone, test, channels[], format, kit, status, open_reason, why, research_refs[], hook, hooks_drafted[], caption, hashtags[], hashtags_basis, alt_text[] (one per tile), tiles[{template, out, data, theme?, sizes?}], claims[{line, source}], captions{instagram, linkedin, youtube_title, youtube_description, facebook}, reel{scenes[], fade, bpm, bed, music?}, stories{frames[{photo|clip|card, text, sticker{type, question, options[], place, why}}], audio}, tiles[].by_size{}, review_notes, missing_fields{}, media[], check{at, ok, problems[], blocks_approval[]}, feedback[{at, by, text, round, done}], history[]`
 
 Status: planned, draft, in_review, changes_requested, approved, scheduled, posted. `approved` needs a posting date and no placeholders.
 

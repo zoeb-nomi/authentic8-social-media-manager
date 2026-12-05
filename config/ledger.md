@@ -14,6 +14,9 @@ Format: learning | evidence | first seen | last confirmed | review after
 - Result-first openings win: the winner or the outcome in the first few words, then the story. Champion and finalist announcements were the biggest outliers. | worldcoffeechampionships 10.3x, prokabaddi 7.6x, procamintl athlete stories 4 to 6x | 2026-12-05 | 2026-12-05 | 2027-01-05
 - A throwback on its own does not lift. Tie it to a result or an object. | one post at 0.8x, weak | 2026-12-05 | 2026-12-05 | 2027-01-05
 
+- Stories: which sticker gets the most replies for this account, and at what time, is not measured yet. Start with polls and question boxes, record the reply counts the team reports, and write the pattern here. | none yet | 2026-12-05 | never | after the first three story sets
+- Sound: what is trending changes weekly, so it is never stored here. Look it up at posting time. Only lasting learnings belong here, such as which kind of sound suited which kind of post.
+
 ## LinkedIn
 - Nothing measured yet. Until it is: document carousels (the PDF) and a plain first line; three to five specific hashtags are normal there. Treat this as an assumption, not a finding.
 

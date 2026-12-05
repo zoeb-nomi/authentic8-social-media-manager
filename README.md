@@ -13,7 +13,7 @@ A Claude skill that runs Authentic8's social media from a chat: takes event phot
 Zip this folder as `authentic8-social-media-manager/` and upload it in Claude, Customize, Skills.
 
 ## Status
-v0.5. Built: photos to statics and carousels, research and planning, feedback and standing rules, reels (first version), carry-over between chats.
+v0.6. Built: photos to statics and carousels, research and planning, feedback and standing rules, reels from clips and stills, Instagram stories with a sticker plan, per-channel captions, carry-over between chats.
 Not built yet: Google Drive sync, scheduling and posting through Composio, handover on the team's Claude.
 
 Nothing here posts anywhere. Publishing stays a person's action.

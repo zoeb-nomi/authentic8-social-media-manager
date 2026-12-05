@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Authentic8 Social Media Manager: workspace tools (v0.5).
+"""Authentic8 Social Media Manager: workspace tools (v0.6).
 
 Every command reads and writes plain files inside the workspace, so any step can be rerun on its own.
 
@@ -23,6 +23,7 @@ Every command reads and writes plain files inside the workspace, so any step can
   fill      <ws> <post> <patch.json>               write tiles, caption, reel and notes into a post
   render    <ws> <post> [--sizes portrait,square,story] [--pdf]
   reel      <ws> <post>                            render the post's reel section to video
+  stories   <ws> <post>                            render the post's stories frames, preview and posting plan
   check     <ws> <post>                            mechanical faults only
   status    <ws> <post> <status> [--reason ..] [--by ..]
   feedback  <ws> <post> --text ".." --by NAME      record a change request
@@ -48,7 +49,7 @@ try:
 except Exception:
     cv2 = None
 
-VERSION = "0.5"
+VERSION = "0.6"
 SKILL = pathlib.Path(__file__).resolve().parent.parent
 DIRS = ["00_Config", "01_Calendar", "02_Inbox", "03_Library", "04_Posts", "05_Research", "99_Log"]
 SIZES = {"portrait": (1080, 1350), "square": (1080, 1080), "story": (1080, 1920), "og": (1200, 630)}
@@ -92,6 +93,9 @@ def post_dir(ws, post):
     for p in (pathlib.Path(ws) / "04_Posts" / post, pathlib.Path(ws) / "04_Posts" / "_drafts" / post):
         if (p / "post.json").exists():
             return p
+    hits = [p for p in (pathlib.Path(ws) / "04_Posts").glob(f"*_{post}") if (p / "post.json").exists()]
+    if len(hits) == 1:
+        return hits[0]
     sys.exit(f"post '{post}' not found")
 
 
@@ -133,6 +137,7 @@ def cmd_summary(a):
         "posts": [brief(p) for p in real],
         "open_slots": [{**s, "open_reason": s.get("open_reason") or "nothing made yet"} for s in slots if s["id"] not in made],
         "undated_drafts": [brief(p) for p in posts if not p.get("post_at") and not p.get("test")],
+        "calendar": "no slots exist for this month yet: the calendar is unplanned, not full" if not slots else f"{len(slots)} slots this month",
         "test_posts_not_counted": len([p for p in posts if p.get("test")]),
         "posts_with_missing_files": [p["_folder"] for p in posts if any(
             not (post_dir(ws, p["_folder"]) / m["file"]).exists() for m in p.get("media", []))],
@@ -407,7 +412,7 @@ def cmd_finish(a):
             shutil.copy(batch / f["file"], lib / "video" / name)
             old[f["id"]] = keep | {"seconds": f.get("seconds"), "has_audio": f.get("has_audio"), "batch": a.batch,
                                    "file": f"video/{name}", "used_in": used,
-                                   "live_photo_of": f.get("live_photo_of")}
+                                   "live_photo_of": f.get("live_photo_of"), "role": "motion for reels" if f.get("live_photo_of") else "footage"}
             done += 1
             continue
         im = ImageOps.exif_transpose(Image.open(batch / f["file"])).convert("RGB")
@@ -503,6 +508,21 @@ def chrome_shot(html, size, data, out, theme=""):
     return im
 
 
+def _reopen(post):
+    if post.get("status") in ("approved", "scheduled"):
+        post["status"] = "in_review"
+        post["history"].append({"at": now(), "status": "in_review", "by": "agent", "note": "changed after approval: needs a fresh yes"})
+
+
+def _captions(folder, post):
+    """caption.txt holds the main caption; captions-by-channel.md holds each channel's own wording when the post has them."""
+    tags = ("\n\n" + " ".join(post["hashtags"])) if post.get("hashtags") else ""
+    (folder / "caption.txt").write_text(post.get("caption", "") + tags)
+    per = post.get("captions") or {}
+    if per:
+        (folder / "captions-by-channel.md").write_text("\n\n".join(f"## {ch}\n\n{txt}" for ch, txt in per.items()) + "\n")
+
+
 def cmd_render(a):
     """post.json tiles: [{template, data, out, theme?, sizes?}]. Image paths in data are workspace- or kit-relative."""
     ws = pathlib.Path(a.workspace)
@@ -537,6 +557,8 @@ def cmd_render(a):
         sys.exit("NOT RENDERED. Fields left out would show the kit's sample text. Give each a value, or \"\" to leave it blank: " + json.dumps(missing))
     sizes = a.sizes.split(",")
     for t in post["tiles"]:
+        if not pathlib.Path(t["out"]).suffix:
+            t["out"] += ".jpg"
         if t.get("data", {}).get("photoPos"):
             t["data"]["position"] = t["data"]["photoPos"]
     media, pdf_pages = [], []
@@ -554,9 +576,10 @@ def cmd_render(a):
         media.append({"file": "linkedin-carousel.pdf", "size": "pdf", "pages": len(pdf_pages)})
     post["media"] = media
     post["check"] = {}  # a new render must be checked again
+    _reopen(post)
     post["history"].append({"at": now(), "event": "rendered", "tiles": len(post["tiles"]), "sizes": sizes, "by": "agent"})
     jwrite(folder / "post.json", post)
-    (folder / "caption.txt").write_text(post.get("caption", "") + ("\n\n" + " ".join(post["hashtags"]) if post.get("hashtags") else ""))
+    _captions(folder, post)
     for ev, aid in used:
         m = ws / "03_Library" / ev / "manifest.json"
         man = jread(m)
@@ -721,7 +744,8 @@ def cmd_window(a):
     for m in sorted((ws / "03_Library").glob("*/manifest.json")):
         ev = jread(m.parent / "event.json", {})
         assets = [x for x in jread(m)["assets"] if x.get("usable", True) and x.get("kind", "photo") == "photo"]
-        unused = [x for x in assets if not x.get("used_in")]
+        live_used = {x.get("live_photo_of") for x in jread(m)["assets"] if x.get("kind") == "video" and x.get("used_in")}
+        unused = [x for x in assets if not x.get("used_in") and x["id"] not in live_used]
         events.append({"event": m.parent.name, "name": ev.get("name"), "date": ev.get("date"), "kit": ev.get("kit"),
                        "facts": len(ev.get("facts", [])), "photos": len(assets),
                        "unused_photos": [{"id": x["id"], "scene": x.get("scene", ""), "best_for": x.get("best_for", [])} for x in unused],
@@ -932,6 +956,9 @@ def cmd_unpack(a):
         info = json.loads(z.read("PACKED.json")) if not prefix else {"from": "audit bundle"}
     for d in DIRS:
         (ws / d).mkdir(parents=True, exist_ok=True)
+    for f in (SKILL / "config").glob("*"):  # config files added by a newer skill version
+        if not (ws / "00_Config" / f.name).exists():
+            shutil.copy(f, ws / "00_Config" / f.name)
     photos = len(list((ws / "03_Library").glob("*/clean/*")))
     log(ws, step="unpack", **{k: v for k, v in info.items() if k != "files"})
     print(json.dumps({"workspace": str(ws), **info, "library_photos": photos,
@@ -992,9 +1019,11 @@ def cmd_show(a):
         print(out / f"{ev}_{aid}{'_part' if a.box else ''}.jpg")
     elif a.clip:
         ev, aid = a.clip.split("/")
-        man = jread(ws / "03_Library" / ev / "manifest.json")
-        x = next(x for x in man["assets"] if x["id"] == aid)
-        src = ws / "03_Library" / ev / x["file"]
+        man = jread(ws / "03_Library" / ev / "manifest.json", {"assets": []})
+        x = next((x for x in man["assets"] if x["id"] == aid), None)
+        src = ws / "03_Library" / ev / x["file"] if x else next(iter((ws / "02_Inbox" / ev).glob(f"*/raw/{aid}.*")), None)
+        if not src:
+            sys.exit(f"no clip {aid} in {ev}")
         secs = float(probe_video(src).get("seconds") or 1)
         n = int(min(24, max(6, secs / max(0.25, a.every)))) if a.every else 12
         tmp = out / f"_{aid}"
@@ -1061,13 +1090,25 @@ def _text_layer(kit, W, H, sc, accent):
         d.rectangle((margin, y + 12, margin + 14, y + 26), fill=accent)
         d.text((margin + 28, y), kicker, font=small, fill="white")
         y += 56
-    hot = {w.strip(".,!?").lower() for w in str(sc.get("accent", "")).split()}
+    # the accent is an exact phrase, set in white on a plate of the brand colour so it reads on any footage
+    acc = str(sc.get("accent", "")).split()
+    flat = [w for ln in lines for w in ln.split()]
+    norm = lambda w: w.strip(".,!?").lower()
+    start = next((i for i in range(len(flat) - len(acc) + 1) if acc and [norm(w) for w in flat[i:i + len(acc)]] == [norm(w) for w in acc]), None)
+    hot = set(range(start, start + len(acc))) if start is not None else set()
+    i = 0
     for ln in lines:
         x = margin
-        for word in ln.split():
-            d.text((x, y), word, font=big, fill=accent if word.strip(".,!?").lower() in hot else "white")
+        words = ln.split()
+        for j, word in enumerate(words):
+            wlen = d.textlength(word, font=big)
+            if i in hot:
+                more = j + 1 < len(words) and (i + 1) in hot
+                d.rectangle((x - 10, y + int(big.size * 0.12), x + wlen + (d.textlength(" ", font=big) if more else 10), y + int(big.size * 1.14)), fill=accent)
+            d.text((x, y), word, font=big, fill="white")
             x += d.textlength(word + " ", font=big)
-        y += lh
+            i += 1
+        y += lh + 6
     return im
 
 
@@ -1089,6 +1130,8 @@ def cmd_reel(a):
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
     grade = "eq=contrast=1.06:saturation=1.10:gamma=1.02,unsharp=5:5:0.5"
+    # words fade in and rise once, 450 ms, no bounce (the kit's motion rule)
+    words_in = "[1:v]format=rgba,fade=t=in:st=0.15:d=0.45:alpha=1[tx];[v][tx]overlay=x=0:y='36*pow(1-min(1\\,max(0\\,(t-0.15)/0.45))\\,3)':eval=frame,format=yuv420p"
     segs, durs = [], []
     for i, sc in enumerate(spec["scenes"]):
         dur = float(sc.get("seconds", 2.5))
@@ -1123,14 +1166,14 @@ def cmd_reel(a):
                       "left": f"z='{1 + z}':x='(iw-iw/zoom)-{pan}':y='{cy}'", "right": f"z='{1 + z}':x='{pan}':y='{cy}'",
                       "up": f"z='{1 + z}':x='{cx}':y='(ih-ih/zoom)-(ih-ih/zoom)*on/{n}'", "down": f"z='{1 + z}':x='{cx}':y='(ih-ih/zoom)*on/{n}'",
                       "still": f"z='1':x='0':y='0'"}[mv]
-                _ff(["-loop", "1", "-i", str(still), "-i", str(overlay), "-filter_complex",
-                     f"[0:v]zoompan={zp}:d={n}:s={W}x{H}:fps={FPS},{grade}[v];[v][1:v]overlay=0:0,format=yuv420p",
+                _ff(["-loop", "1", "-i", str(still), "-loop", "1", "-i", str(overlay), "-filter_complex",
+                     f"[0:v]zoompan={zp}:d={n}:s={W}x{H}:fps={FPS},{grade}[v];{words_in}",
                      "-frames:v", str(n), "-c:v", "libx264", "-crf", "18", str(seg)])
             else:
                 src, sp = ws / sc["clip"], float(sc.get("speed", 1))
-                _ff(["-ss", str(sc.get("start", 0)), "-t", f"{dur * sp}", "-i", str(src), "-i", str(overlay), "-filter_complex",
+                _ff(["-ss", str(sc.get("start", 0)), "-t", f"{dur * sp}", "-i", str(src), "-loop", "1", "-i", str(overlay), "-filter_complex",
                      f"[0:v]setpts=PTS/{sp},fps={FPS},scale={W}:{H}:force_original_aspect_ratio=increase,"
-                     f"crop={W}:{H}:(iw-{W})*{fx}:(ih-{H})*{fy},{grade}[v];[v][1:v]overlay=0:0,format=yuv420p",
+                     f"crop={W}:{H}:(iw-{W})*{fx}:(ih-{H})*{fy},{grade}[v];{words_in}",
                      "-an", "-t", f"{dur}", "-c:v", "libx264", "-crf", "18", str(seg)])
         segs.append(seg)
         durs.append(float(probe_video(seg).get("seconds") or dur))
@@ -1163,6 +1206,18 @@ def cmd_reel(a):
     else:
         _ff(["-i", str(tmp / "joined.mp4"), "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-shortest", "-c:v", "copy",
              "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(out)])
+    review = None
+    if not music and spec.get("review_music", True):
+        try:
+            bpm = float(spec.get("bpm", 110))
+            wav = tmp / "bed.wav"
+            subprocess.run([sys.executable, str(SKILL / "scripts" / "music_bed.py"), str(wav), "--bpm", str(bpm), "--seconds", f"{total + 0.5:.1f}",
+                            "--style", spec.get("bed", "warm")], check=True, capture_output=True, timeout=120)
+            review = folder / "reel-review-with-music.mp4"
+            _ff(["-i", str(tmp / "joined.mp4"), "-i", str(wav), "-map", "0:v", "-map", "1:a", "-shortest", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", str(review)])
+        except Exception as e:
+            review = None
+            print("no review copy with music:", str(e)[:120], file=sys.stderr)
     # frames to look at: start, middle and end of every scene
     shots = []
     for i in range(len(durs)):
@@ -1178,12 +1233,14 @@ def cmd_reel(a):
     shutil.rmtree(tmp, ignore_errors=True)
     post["media"] = [m for m in post.get("media", []) if not m["file"].startswith("reel")] + [
         {"file": "reel.mp4", "size": "reel", "w": W, "h": H, "seconds": round(total, 2), "has_music": bool(music)},
-        {"file": "reel-cover.jpg", "size": "reel-cover", "w": W, "h": H}]
+        {"file": "reel-cover.jpg", "size": "reel-cover", "w": W, "h": H}] + (
+        [{"file": review.name, "size": "reel-review", "note": "placeholder track, for judging the edit only: never post this copy"}] if review else [])
     post["format"] = "reel"
     post["check"] = {}
+    _reopen(post)
     post["history"].append({"at": now(), "event": "reel rendered", "scenes": len(segs), "seconds": round(total, 2), "by": "agent"})
     jwrite(folder / "post.json", post)
-    (folder / "caption.txt").write_text(post.get("caption", "") + ("\n\n" + " ".join(post["hashtags"]) if post.get("hashtags") else ""))
+    _captions(folder, post)
     for sc in spec["scenes"]:
         m = re.match(r"03_Library/([^/]+)/[^/]+/([^/.]+)\.", sc.get("photo") or sc.get("clip") or "")
         if m:
@@ -1195,6 +1252,125 @@ def cmd_reel(a):
             jwrite(mp, man)
     log(ws, step="reel", post=post["id"], seconds=round(total, 2))
     print(json.dumps({"post": post["id"], "reel": "reel.mp4", "seconds": round(total, 2), "look_at": "reel-frames.jpg"}))
+
+
+def cmd_stories(a):
+    """post.json `stories`: {frames: [...]}. Each frame is a photo, a clip or a kit card, as in a reel scene, plus an optional
+    `sticker`: {type: poll|quiz|question|slider|link|countdown|mention|location|add-yours, question, options[], place: upper|middle|lower, value}.
+    Instagram only lets a person add stickers and music, in the app. So this makes the frames with that space left clear,
+    a preview that shows where each sticker goes, and stories-plan.md: the exact taps for whoever posts."""
+    ws = pathlib.Path(a.workspace)
+    folder = post_dir(ws, a.post)
+    post = jread(folder / "post.json")
+    kit = kit_dir(ws, post["kit"])
+    spec = post.get("stories") or sys.exit("post.json has no `stories` section")
+    W, H = 1080, 1920
+    tok = jread(kit / "tokens.json", {})
+    accent = next((v for k, v in _walk(tok) if isinstance(v, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", v) and "red" in k.lower()), "#E5352B")
+    out = folder / "stories"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    zone = {"upper": (140, 420, 940, 760), "middle": (140, 760, 940, 1100), "lower": (140, 1100, 940, 1440)}
+    media, plan, previews = [], [f"# Stories plan: {post['id']}", "",
+                                 "Post the frames in this order from the Instagram app. Add each sticker where the preview shows the dashed box.", ""], []
+    for i, fr in enumerate(spec["frames"], 1):
+        st = fr.get("sticker") or {}
+        place = st.get("place", "middle")
+        if st and "text_at" not in fr:
+            fr = {**fr, "text_at": "top" if place != "upper" else "bottom"}
+        fx, fy = [float(v.strip("% ")) / 100 for v in (fr.get("focus") or "50% 45%").split()]
+        name = f"{i:02d}"
+        if "card" in fr:
+            data = dict(fr["card"].get("data", {}))
+            for k, v in list(data.items()):
+                if isinstance(v, str) and v.lower().endswith(IMG_EXT) and "://" not in v:
+                    data[k] = next(((b / v).resolve().as_uri() for b in (ws, kit) if (b / v).exists()), v)
+            im = chrome_shot(kit / "templates" / f"{fr['card']['template']}.html", "story", data, out / f"{name}.jpg", fr["card"].get("theme", ""))
+            f = f"{name}.jpg"
+        elif "photo" in fr:
+            src = ImageOps.exif_transpose(Image.open(ws / fr["photo"])).convert("RGB")
+            src = auto_tone(src, 0.3) if fr.get("tone", True) else src
+            r = W / H
+            cw, ch = (src.width, src.width / r) if src.width / src.height < r else (src.height * r, src.height)
+            x = min(max(fx * src.width - cw / 2, 0), src.width - cw)
+            y = min(max(fy * src.height - ch / 2, 0), src.height - ch)
+            im = src.crop((int(x), int(y), int(x + cw), int(y + ch))).resize((W, H), Image.LANCZOS).convert("RGBA")
+            im = Image.alpha_composite(im, _text_layer(kit, W, H, fr, accent)).convert("RGB")
+            im.save(out / f"{name}.jpg", quality=92)
+            f = f"{name}.jpg"
+        else:
+            overlay = out / f"_{name}.png"
+            _text_layer(kit, W, H, fr, accent).save(overlay)
+            dur, sp = float(fr.get("seconds", 5)), float(fr.get("speed", 1))
+            _ff(["-ss", str(fr.get("start", 0)), "-t", f"{dur * sp}", "-i", str(ws / fr["clip"]), "-loop", "1", "-i", str(overlay), "-filter_complex",
+                 f"[0:v]setpts=PTS/{sp},fps=30,scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}:(iw-{W})*{fx}:(ih-{H})*{fy}[v];"
+                 f"[v][1:v]overlay=0:0,format=yuv420p", "-t", f"{dur}", "-c:v", "libx264", "-crf", "19",
+                 *(["-c:a", "aac"] if sp == 1 and fr.get("keep_sound", True) else ["-an"]), "-movflags", "+faststart", str(out / f"{name}.mp4")])
+            overlay.unlink()
+            _ff(["-ss", f"{dur / 2:.2f}", "-i", str(out / f"{name}.mp4"), "-frames:v", "1", str(out / f"_{name}_mid.jpg")])
+            im = Image.open(out / f"_{name}_mid.jpg").convert("RGB")
+            (out / f"_{name}_mid.jpg").unlink()
+            f = f"{name}.mp4"
+        media.append({"file": f"stories/{f}", "size": "story-frame", "sticker": st.get("type", "")})
+        pv = im.copy()
+        if st:
+            d = ImageDraw.Draw(pv)
+            x0, y0, x1, y1 = zone[place]
+            for k in range(x0, x1, 36):
+                d.line((k, y0, k + 18, y0), fill="white", width=5)
+                d.line((k, y1, k + 18, y1), fill="white", width=5)
+            for k in range(y0, y1, 36):
+                d.line((x0, k, x0, k + 18), fill="white", width=5)
+                d.line((x1, k, x1, k + 18), fill="white", width=5)
+            d.text((x0 + 24, y0 + 24), f"{st.get('type', 'sticker').upper()} sticker here", font=_font(kit, 44), fill="white")
+        pv.thumbnail((360, 640))
+        pvp = out / f"_pv{name}.jpg"
+        pv.save(pvp)
+        previews.append((f"frame {i}" + (f": {st['type']}" if st else ""), pvp))
+        plan.append(f"## Frame {i}: `{f}`")
+        if fr.get("note"):
+            plan.append(fr["note"])
+        if st:
+            line = f"- Add a **{st.get('type')}** sticker in the {place} part of the frame."
+            if st.get("question"):
+                line += f" Text: \"{st['question']}\""
+            if st.get("options"):
+                line += " Options: " + " / ".join(f"\"{o}\"" for o in st["options"])
+            if st.get("value"):
+                line += f" Value: {st['value']}"
+            plan.append(line)
+            if st.get("why"):
+                plan.append(f"- Why: {st['why']}")
+        else:
+            plan.append("- No sticker.")
+        if fr.get("audio"):
+            plan.append(f"- Sound: {fr['audio']}")
+        plan.append("")
+    if spec.get("audio"):
+        plan += ["## Sound for the whole set", spec["audio"], ""]
+    (folder / "stories-plan.md").write_text("\n".join(plan))
+    _sheet(previews, folder / "stories-preview.jpg", cell=360, cols=min(6, len(previews)))
+    for _, pvp in previews:
+        pvp.unlink()
+    post["media"] = [m for m in post.get("media", []) if not m["file"].startswith("stories")] + media + [
+        {"file": "stories-plan.md", "size": "stories-plan"}, {"file": "stories-preview.jpg", "size": "stories-preview"}]
+    post["format"] = post.get("format") if post.get("format") in ("reel", "carousel") else "stories"
+    post["check"] = {}
+    _reopen(post)
+    post["history"].append({"at": now(), "event": "stories rendered", "frames": len(media), "by": "agent"})
+    jwrite(folder / "post.json", post)
+    _captions(folder, post)
+    for fr in spec["frames"]:
+        m = re.match(r"03_Library/([^/]+)/[^/]+/([^/.]+)\.", fr.get("photo") or fr.get("clip") or "")
+        if m:
+            mp = ws / "03_Library" / m.group(1) / "manifest.json"
+            man = jread(mp)
+            for x in man["assets"]:
+                if (x["id"] == m.group(2) or pathlib.Path(x.get("file", "")).stem == m.group(2)) and post["id"] not in x.setdefault("used_in", []):
+                    x["used_in"].append(post["id"])
+            jwrite(mp, man)
+    log(ws, step="stories", post=post["id"], frames=len(media))
+    print(json.dumps({"post": post["id"], "frames": [m["file"] for m in media], "look_at": "stories-preview.jpg", "plan": "stories-plan.md"}))
 
 
 def _walk(o, k=""):
@@ -1255,6 +1431,7 @@ def main():
       O("--sizes", default="portrait"))
     P("unpack", cmd_unpack, "zip", "workspace", ("--force", {"action": "store_true"}))
     P("reel", cmd_reel, "workspace", "post")
+    P("stories", cmd_stories, "workspace", "post")
     a = ap.parse_args()
     a.fn(a)
 
