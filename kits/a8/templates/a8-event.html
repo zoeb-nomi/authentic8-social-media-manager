@@ -1,0 +1,65 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Authentic8 — Event</title>
+<link rel="stylesheet" href="kit.css">
+<style>
+  /* An event where Authentic8 certificates are handed out: announce it before, or say it happened after. */
+  .photo{flex:1;min-height:0;margin-top:48px}
+  .row{display:grid;grid-template-columns:auto 1fr;gap:40px;align-items:end;margin-top:40px}
+  .date b{display:block;font-size:168px;font-weight:500;line-height:.8;letter-spacing:-.06em;color:var(--a8-red)}
+  .date span{display:block;margin-top:14px;font-size:26px}
+  .h2{font-size:60px}
+  .venue{margin-top:12px;font-size:26px;color:var(--muted)}
+  .partners{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin-top:36px;border-top:1px solid var(--rule)}
+  .partners>div{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:20px 20px 0 0}
+  .partners>div+div{padding-left:20px;border-left:1px solid var(--rule)}
+  .partners small{font-size:18px;color:var(--muted)}
+  .partners img{height:56px;width:auto;max-width:100%;object-fit:contain;object-position:left center}
+  .body{padding-bottom:36px}
+  html[data-size=square] .photo{margin-top:32px}
+  html[data-size=square] .row{margin-top:28px}
+  html[data-size=square] .date b{font-size:120px}
+  html[data-size=square] .h2{font-size:46px}
+  html[data-size=square] .venue{font-size:22px}
+  html[data-size=square] .partners{margin-top:24px}
+  html[data-size=square] .partners>div{padding-top:14px;gap:8px}
+  html[data-size=square] .partners img{height:44px}
+  html[data-size=square] .body{padding-bottom:24px}
+  /* logos are made for light backgrounds: on dark posts they sit on white tiles */
+  html[data-theme=dark] .partners img{background:#fff;padding:8px 12px;height:66px;box-sizing:border-box}
+</style></head>
+<body>
+  <header class="top"><img class="mark" alt="Authentic8"><span class="label" data-bind="topic"></span></header>
+  <main class="body">
+    <div class="photo" data-bg="photo"><i></i><i></i><i></i><i></i></div>
+    <div class="row">
+      <div class="date"><b id="day"></b><span id="month"></span></div>
+      <div><h2 class="h2" data-keyed="title" data-lines="2"></h2><p class="venue" data-bind="venue"></p></div>
+    </div>
+    <div class="partners" id="partners" data-show="partners"></div>
+  </main>
+  <footer class="foot"><b>authentic8.tech</b><span data-bind="footer"></span></footer>
+<script src="kit.js"></script>
+<script>
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+KIT.render({
+  topic: "Certificates by Authentic8",
+  photo: "assets/projects/v60-brewers-cup/judge-pour-over.jpg",
+  date: "2026-11-07",            // YYYY-MM-DD
+  title: "V60 Brewers Cup India 2026, Calicut Regional Round",
+  titleKey: "Calicut",
+  venue: "Aspin Courtyards, Beach Road, Calicut",
+  partners: [                    // 2 to 4, label above logo
+    { label: "Sponsor", logo: "assets/partners/hario-india.png" },
+    { label: "Organiser", logo: "assets/partners/threesixty.png" },
+    { label: "Authentication sponsor", logo: "assets/partners/ethik.png" }
+  ],
+  footer: "Authenticate Digitally"
+}, (d) => {
+  const [y, m, day] = d.date.split("-");
+  document.getElementById("day").textContent = +day;
+  document.getElementById("month").textContent = `${MONTHS[+m - 1]} ${y}`;
+  document.getElementById("partners").innerHTML = (d.partners || []).map((p) =>
+    `<div><small>${KIT.esc(p.label)}</small><img src="${KIT.url(p.logo)}" alt=""></div>`).join("");
+});
+</script>
+</body></html>

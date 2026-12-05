@@ -1,0 +1,51 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>V60 Brewers Cup — Round announcement</title>
+<link rel="stylesheet" href="kit.css">
+<style>
+  body{position:relative}
+  .wrap{position:absolute;inset:46px 0;padding:calc(56px + var(--safe-top)) var(--m) calc(36px + var(--safe-bottom));display:flex;flex-direction:column;align-items:center;text-align:center;z-index:2}
+  .emblem{height:132px}
+  .art{flex:1;min-height:0;width:calc(100% + 2 * var(--m));margin:28px calc(-1 * var(--m)) 0;background:center/contain no-repeat}
+  .kicker{margin-top:20px}
+  .title{margin-top:16px;font-weight:700;font-size:100px;line-height:1;letter-spacing:-1.5px;color:var(--v60-ink)}
+  .facts{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;width:100%;margin-top:40px;border-top:1px solid var(--v60-frame);border-bottom:1px solid var(--v60-frame)}
+  .facts>div{padding:24px 12px}
+  .facts>div+div{border-left:1px solid rgba(96,0,22,.25)}
+  .facts small{display:block;font:700 15px/1.2 var(--v60-font);letter-spacing:.24em;text-transform:uppercase;color:var(--v60-maroon)}
+  .facts b{display:block;margin-top:10px;font-weight:700;font-size:32px;line-height:1.2}
+  .facts span{display:block;margin-top:4px;font-size:22px;color:var(--v60-ink-70)}
+  .ribbon{margin-top:40px}
+  html[data-size=square] .emblem{height:92px}
+  html[data-size=square] .title{font-size:80px}
+  html[data-size=square] .facts{margin-top:28px}
+  html[data-size=square] .facts span{display:none}
+  html[data-size=square] .ribbon{margin-top:30px}
+</style></head>
+<body class="v60">
+  <div class="grain"></div><div class="band t"></div><div class="band b"></div>
+  <div class="wrap">
+    <img class="emblem" src="../assets/v60/v60-brewers-cup-emblem.png" alt="V60 Brewers Cup India 2026">
+    <div class="art" data-bg="cityArt"></div>
+    <div class="kicker" data-bind="kicker"></div>
+    <div class="title" data-bind="title" data-fit="56"></div>
+    <div class="facts" id="facts"></div>
+    <div class="ribbon" data-bind="cta" data-show="cta"></div>
+  </div>
+<script src="kit.js"></script>
+<script>
+KIT.render({
+  kicker: "Next regional round",
+  title: "Calicut",
+  cityArt: "assets/v60/city-art/kerala-backwaters.png",
+  facts: [
+    { label: "Date", value: "7 November 2026", note: "Full day" },
+    { label: "City", value: "Calicut, Kerala", note: "Kerala Coffee Festival" },
+    { label: "Category", value: "V60 Pour-Over", note: "Open to all brewers" }
+  ],
+  cta: "Register on harioindia.com"
+}, (d) => {
+  document.getElementById("facts").innerHTML = d.facts.map((f) =>
+    `<div><small>${f.label}</small><b>${f.value}</b><span>${f.note || ""}</span></div>`).join("");
+});
+</script>
+</body></html>

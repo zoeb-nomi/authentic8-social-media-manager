@@ -1,0 +1,42 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Authentic8 — Moment</title>
+<link rel="stylesheet" href="kit.css">
+<style>
+  /* One real photo from an event or project, with what it shows. For "this happened" posts. */
+  .photo{flex:1;min-height:0;margin-top:48px}
+  .kicker{margin-top:40px;font-size:24px;color:var(--muted)}
+  .h2{margin-top:12px;font-size:68px}
+  .small{margin-top:14px;max-width:900px;font-size:24px}
+  .body{padding-bottom:44px}
+  html[data-size=square] .photo{margin-top:32px}
+  html[data-size=square] .kicker{margin-top:26px;font-size:22px}
+  html[data-size=square] .h2{font-size:54px;margin-top:8px}
+  html[data-size=square] .small{font-size:22px;margin-top:8px}
+  html[data-size=square] .body{padding-bottom:32px}
+  html[data-size=story] .h2{font-size:76px}
+</style></head>
+<body>
+  <header class="top"><img class="mark" alt="Authentic8"><span class="label" data-bind="topic"></span></header>
+  <main class="body">
+    <div class="photo" data-bg="photo" id="photo"><i></i><i></i><i></i><i></i></div>
+    <p class="kicker" data-bind="kicker" data-show="kicker"></p>
+    <h2 class="h2" data-keyed="title" data-lines="2"></h2>
+    <p class="small" data-bind="caption" data-show="caption"></p>
+  </main>
+  <footer class="foot"><b>authentic8.tech</b><span data-bind="footer"></span></footer>
+<script src="kit.js"></script>
+<script>
+KIT.render({
+  topic: "On the podium",
+  photo: "assets/projects/karnataka-judo/championship-winners.jpg",
+  position: "50% 40%",           // where the photo is anchored when it is cropped (x% y%)
+  kicker: "Karnataka State Judo Championships · Bangalore, 29–30 November 2023",
+  title: "Merit certificates, authenticated by Authentic8",
+  titleKey: "authenticated",
+  caption: "Medal winners of the 41st Karnataka State Sub Junior & Mini Judo Championships 2023-24.",
+  footer: "Authenticate Digitally"
+}, (d) => {
+  document.getElementById("photo").style.backgroundPosition = d.position || "50% 50%";
+});
+</script>
+</body></html>

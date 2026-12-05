@@ -1,0 +1,46 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Authentic8 — App screens</title>
+<link rel="stylesheet" href="kit.css">
+<style>
+  /* Real app screens from a project, shown whole on a soft field (never cropped, never in a new phone mock-up). */
+  .field{flex:1;min-height:0;margin-top:48px;background:var(--field);display:flex;align-items:center;justify-content:center;padding:36px}
+  .field img{max-width:100%;max-height:100%;object-fit:contain}
+  .cat{margin-top:40px;font-size:24px;color:var(--muted)}
+  .h2{margin-top:12px;font-size:64px}
+  .small{margin-top:14px;max-width:900px;font-size:24px}
+  .body{padding-bottom:44px}
+  html[data-size=square] .field{margin-top:32px;padding:24px}
+  html[data-size=square] .cat{margin-top:26px;font-size:22px}
+  html[data-size=square] .h2{font-size:52px;margin-top:8px}
+  html[data-size=square] .small{font-size:22px;margin-top:8px}
+  html[data-size=square] .body{padding-bottom:32px}
+  html[data-size=story] .h2{font-size:72px}
+  /* screens with a white or black frame of their own sit straight on the field */
+  .field.bleed{padding:0}
+</style></head>
+<body>
+  <header class="top"><img class="mark" alt="Authentic8"><span class="label" data-bind="topic"></span></header>
+  <main class="body">
+    <div class="field" id="field"><img data-src="art" alt=""></div>
+    <p class="cat" data-bind="category"></p>
+    <h2 class="h2" data-keyed="title" data-lines="2"></h2>
+    <p class="small" data-bind="lede" data-show="lede"></p>
+  </main>
+  <footer class="foot"><b data-bind="link"></b><span data-bind="footer"></span></footer>
+<script src="kit.js"></script>
+<script>
+KIT.render({
+  topic: "Case study",
+  art: "assets/projects/pwc/app-scan-screens.png",
+  bleed: false,                  // true = no padding around the picture
+  category: "PwC · Food · Supply chain traceability",
+  title: "Blockchain traceability for sustainable seafood",
+  titleKey: "sustainable seafood",
+  lede: "Every catch is traced from the fisherman’s vessel to the port and beyond.",
+  link: "authentic8.tech/case-studies",
+  footer: "Read the case study →"
+}, (d) => {
+  document.getElementById("field").classList.toggle("bleed", !!d.bleed);
+});
+</script>
+</body></html>

@@ -1,0 +1,85 @@
+/* ==========================================================================
+   V60 Brewers Cup India — social design tokens
+   Every template links this file. Change a value here and every post follows.
+   Canvas sizes (set by ?size= in the URL, see kit.js):
+     square   1080 × 1080   feed, LinkedIn
+     portrait 1080 × 1350   feed (default, best reach on Instagram)
+     story    1080 × 1920   Stories / Reels cover / WhatsApp status
+   ========================================================================== */
+
+@font-face{font-family:"Noto Sans";font-weight:400;src:url(../fonts/NotoSans-400.woff2) format("woff2")}
+@font-face{font-family:"Noto Sans";font-weight:500;src:url(../fonts/NotoSans-500.woff2) format("woff2")}
+@font-face{font-family:"Noto Sans";font-weight:700;src:url(../fonts/NotoSans-700.woff2) format("woff2")}
+
+:root{
+  /* ---- V60 Brewers Cup look (follows harioindia.com) ---- */
+  --v60-paper:#FFFCF7;
+  --v60-cream:#FAF7F2;
+  --v60-ink:#24170F;
+  --v60-ink-70:rgba(36,23,15,.72);
+  --v60-maroon:#600016;
+  --v60-band:#6E0E1F;
+  --v60-pattern:#D2414E;
+  --v60-gold:#B8862E;
+  --v60-frame:rgba(96,0,22,.6);
+  --v60-font:"Noto Sans",system-ui,sans-serif;
+
+  /* award foils (ribbon fill → tails) */
+  --foil-gold:linear-gradient(90deg,#C9A24F 0%,#F3DE9E 28%,#D9B562 55%,#F9EBC2 78%,#CDA754 100%);
+  --foil-gold-tail:#8A6420;
+  --foil-silver:linear-gradient(90deg,#8E9196 0%,#F1F2F4 28%,#B4B7BC 55%,#FFFFFF 78%,#93969B 100%);
+  --foil-silver-tail:#5E6166;
+  --foil-bronze:linear-gradient(90deg,#B98462 0%,#F3D2B8 28%,#D9A783 55%,#F8E2D0 78%,#C08C69 100%);
+  --foil-bronze-tail:#8A4E2A;
+  --ribbon-text:#2B1E10;
+
+  /* ---- shared layout (on a 1080 px wide canvas) ---- */
+  --m:72px;                  /* outer margin */
+  --rule:2px;                /* every divider */
+  --gap:28px;                /* space above and below a divider */
+  --safe-top:0px;            /* story safe zones, set in kit.js */
+  --safe-bottom:0px;
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:var(--w);height:var(--h);overflow:hidden}
+body{-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision}
+img{display:block}
+[hidden]{display:none!important}
+
+/* canvas sizes */
+html[data-size=square]{--w:1080px;--h:1080px}
+html[data-size=portrait]{--w:1080px;--h:1350px}
+html[data-size=story]{--w:1080px;--h:1920px;--safe-top:220px;--safe-bottom:300px}
+html[data-size=og]{--w:1200px;--h:630px}
+
+/* ---- V60 primitives ---- */
+.v60{font-family:var(--v60-font);color:var(--v60-ink);background:var(--v60-paper)}
+.v60 .grain{position:absolute;inset:0;background:url(../assets/v60/paper-grain-tile.png);opacity:.9;pointer-events:none}
+.v60 .band{position:absolute;left:0;right:0;height:46px;background:var(--v60-band) url(../assets/v60/pattern-band-maroon-tile.svg) repeat-x center/auto 100%;z-index:3}
+.v60 .band.t{top:0}.v60 .band.b{bottom:0}
+.v60 .kicker{font-size:22px;font-weight:700;letter-spacing:.32em;text-transform:uppercase;color:var(--v60-maroon)}
+.v60 .name{font-weight:700;font-size:96px;line-height:1.02;letter-spacing:-1px;white-space:nowrap}
+
+/* ribbon: participation (maroon) by default, .gold/.silver/.bronze for awards */
+.ribbon{position:relative;display:inline-block;padding:18px 64px;background:var(--v60-maroon);color:#fff;
+  font:700 24px/1.2 var(--v60-font);letter-spacing:.32em;text-transform:uppercase;white-space:nowrap;isolation:isolate;--tail:var(--v60-gold)}
+.ribbon::before,.ribbon::after{content:"";position:absolute;top:0;bottom:0;width:40px;background:var(--tail);z-index:-1}
+.ribbon::before{left:-30px;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,40% 50%)}
+.ribbon::after{right:-30px;clip-path:polygon(0 0,100% 0,60% 50%,100% 100%,0 100%)}
+.ribbon.gold{background:var(--foil-gold);color:var(--ribbon-text);--tail:var(--foil-gold-tail)}
+.ribbon.silver{background:var(--foil-silver);color:var(--ribbon-text);--tail:var(--foil-silver-tail)}
+.ribbon.bronze{background:var(--foil-bronze);color:var(--ribbon-text);--tail:var(--foil-bronze-tail)}
+
+/* V60 credits row: label above logo, equal columns, hairline dividers (same rule as the certificate partner row) */
+.credits{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;width:100%;border-top:1px solid var(--v60-frame);padding-top:22px}
+.credits>div{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.credits>div+div{border-left:1px solid rgba(96,0,22,.25)}
+.credits small{font:700 13px/1.2 var(--v60-font);letter-spacing:.24em;text-transform:uppercase;color:var(--v60-ink-70)}
+.credits img{height:40px;width:auto;object-fit:contain}
+.credits img.wide{height:18px;margin:11px 0}
+.credits img.round{height:52px;margin:-6px 0}
+.v60 .frame{border:2px solid var(--v60-frame);padding:12px;background:var(--v60-paper)}
+.v60 .frame>div{width:100%;height:100%;background:#ddd center/cover no-repeat}
+.v60 .quote{font:400 30px/1.35 var(--v60-font);color:var(--v60-maroon)}
+.v60 .quote::before,.v60 .quote::after{content:"◆";font-size:12px;vertical-align:middle;color:var(--v60-gold);margin:0 18px;position:relative;top:-3px}

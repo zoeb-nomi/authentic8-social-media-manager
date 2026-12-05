@@ -1,0 +1,61 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>V60 Brewers Cup — Results (podium)</title>
+<link rel="stylesheet" href="kit.css">
+<style>
+  body{position:relative}
+  .wrap{position:absolute;inset:46px 0;padding:calc(44px + var(--safe-top)) 56px calc(32px + var(--safe-bottom));display:flex;flex-direction:column;align-items:center;text-align:center;z-index:2}
+  .emblem{height:120px;width:auto}
+  .kicker{margin-top:28px}
+  .title{margin-top:14px;font-weight:700;font-size:76px;line-height:1.02;letter-spacing:-1px}
+  .date{margin-top:10px;font-size:26px;color:var(--v60-ink-70)}
+  .podium{flex:1;min-height:0;width:100%;display:grid;grid-template-columns:1fr 1.18fr 1fr;gap:24px;align-items:end;margin-top:44px}
+  .col{display:flex;flex-direction:column;align-items:center;min-width:0;height:100%;justify-content:flex-end}
+  .col .frame{flex:1 1 0;min-height:0;width:100%;padding:8px}
+  .col:not(.first){padding-top:14%}
+  .col .ribbon{margin-top:22px;padding:12px 26px;font-size:16px;letter-spacing:.18em}
+  .col .ribbon::before,.col .ribbon::after{width:26px}
+  .col .ribbon::before{left:-20px}.col .ribbon::after{right:-20px}
+  .col b{display:block;margin-top:16px;font-weight:700;font-size:34px;line-height:1.1;white-space:nowrap;max-width:100%}
+  .col span{display:block;margin-top:4px;font-size:20px;color:var(--v60-ink-70);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .credits{margin-top:36px}
+  html[data-size=square] .emblem{height:84px}
+  html[data-size=square] .kicker{margin-top:18px}
+  html[data-size=square] .title{font-size:60px;margin-top:8px}
+  html[data-size=square] .date{display:none}
+  html[data-size=square] .podium{margin-top:28px}
+  html[data-size=square] .col span{display:none}
+  html[data-size=square] .credits{margin-top:24px}
+</style></head>
+<body class="v60">
+  <div class="grain"></div><div class="band t"></div><div class="band b"></div>
+  <div class="wrap">
+    <img class="emblem" src="../assets/v60/v60-brewers-cup-emblem.png" alt="V60 Brewers Cup India 2026">
+    <div class="kicker" data-bind="kicker"></div>
+    <div class="title" data-bind="title" data-fit="44"></div>
+    <div class="date" data-bind="date" data-show="date"></div>
+    <div class="podium" id="podium"></div>
+  <div class="credits">
+    <div><small>Organised by</small><img src="../assets/v60/hario-india.png" alt="HARIO India"></div>
+    <div><small>Powered by</small><img class="wide" src="../assets/v60/threesixty.png" alt="ThreeSixty"></div>
+    <div><small>Verified by</small><img class="wide" src="../assets/partners/authentic8-lockup-black.svg" alt="Authentic8"></div>
+    <div><small>Authentication sponsor</small><img class="round" src="../assets/partners/ethik.png" alt="Ethik"></div>
+  </div>
+  </div>
+<script src="kit.js"></script>
+<script>
+KIT.render({
+  kicker: "Results",
+  title: "Calicut Regional Round",
+  date: "7 November 2026",
+  // order on screen: 1st runner-up · winner (centre, taller) · 2nd runner-up
+  winner:      { name: "Winner Name",   sub: "Café or roastery", photo: "sample-photos/event-brewing.jpg" },
+  firstRunner: { name: "Runner-Up One", sub: "Café or roastery", photo: "sample-photos/event-pouring.jpg" },
+  secondRunner:{ name: "Runner-Up Two", sub: "Café or roastery", photo: "sample-photos/event-group.jpg" }
+}, (d) => {
+  const col = (p, foil, label, cls) => `<div class="col ${cls}"><div class="frame"><div style="background-image:url('${KIT.url(p.photo)}')"></div></div>
+    <div class="ribbon ${foil}">${label}</div><b data-fit="22">${p.name}</b><span>${p.sub || ""}</span></div>`;
+  document.getElementById("podium").innerHTML =
+    col(d.firstRunner, "silver", "1st Runner-Up", "") + col(d.winner, "gold", "Winner", "first") + col(d.secondRunner, "bronze", "2nd Runner-Up", "");
+});
+</script>
+</body></html>

@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>V60 Brewers Cup — Social Design Kit</title>
+<style>
+@font-face{font-family:"Noto Sans";font-weight:400;src:url(fonts/NotoSans-400.woff2)}
+@font-face{font-family:"Noto Sans";font-weight:500;src:url(fonts/NotoSans-500.woff2)}
+@font-face{font-family:"Noto Sans";font-weight:700;src:url(fonts/NotoSans-700.woff2)}
+@page{size:1920px 1080px;margin:0}
+:root{--paper:#FFFCF7;--cream:#FAF7F2;--ink:#24170F;--ink70:rgba(36,23,15,.72);--maroon:#600016;--band:#6E0E1F;--pattern:#D2414E;--gold:#B8862E;--frame:rgba(96,0,22,.6);--hair:rgba(96,0,22,.25)}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:#d8d2cb}
+body{font-family:"Noto Sans",system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+img{display:block}
+.page{position:relative;width:1920px;height:1080px;overflow:hidden;background:var(--paper) url(assets/v60/paper-grain-tile.png);padding:104px 96px 96px;break-after:page;display:flex;flex-direction:column;margin:0 auto 24px}
+@media print{.page{margin:0}}
+.page::before,.page::after{content:"";position:absolute;left:0;right:0;height:46px;background:var(--band) url(assets/v60/pattern-band-1920.png) left center/auto 100% no-repeat}
+.page::before{top:0}.page::after{bottom:0}
+.top{display:flex;justify-content:space-between;align-items:center}
+.top img{height:64px}
+.num{font-weight:700;font-size:16px;letter-spacing:.32em;color:var(--maroon)}
+.kick{font-weight:700;font-size:18px;letter-spacing:.32em;text-transform:uppercase;color:var(--maroon)}
+h1{font-weight:700;font-size:112px;line-height:1;letter-spacing:-2px;color:var(--maroon)}
+h2{font-weight:700;font-size:72px;line-height:1.02;letter-spacing:-1.2px;color:var(--maroon);margin-top:36px}
+h3{font-weight:700;font-size:28px;line-height:1.15}
+p.lead{margin-top:18px;font-size:26px;line-height:1.45;color:var(--ink70);max-width:1150px}
+.small{font-size:19px;line-height:1.45;color:var(--ink70)}
+.cap{font-size:17px;color:var(--ink70);margin-top:12px}
+.pfoot{position:absolute;left:96px;right:96px;bottom:56px;display:flex;justify-content:space-between;font-size:16px;color:var(--ink70)}
+.tile{border:1px solid #0002}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em;background:#60001612;padding:1px 6px;color:var(--maroon)}
+
+/* cover */
+.cover{flex-direction:row;padding:46px 0;gap:0}
+.cover .l{width:860px;padding:90px 96px 70px;display:flex;flex-direction:column}
+.cover .l img{height:170px;align-self:flex-start}
+.cover h1{margin-top:auto;font-size:128px}
+.cover .l p{margin-top:28px;font-size:28px;line-height:1.45;color:var(--ink70)}
+.cover .meta{margin-top:48px;padding-top:22px;border-top:1px solid var(--frame);display:flex;justify-content:space-between;font-weight:700;font-size:15px;letter-spacing:.28em;text-transform:uppercase;color:var(--maroon)}
+.cover .r{flex:1;position:relative;background:var(--cream);border-left:1px solid var(--hair);overflow:hidden}
+.cover .r img{position:absolute;width:400px;border:1px solid #0002}
+
+/* colour */
+.sw-row{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:40px}
+.sw{height:200px;padding:20px;display:flex;flex-direction:column;justify-content:flex-end;font-weight:700;font-size:21px;line-height:1.3}
+.sw span{font-weight:400;font-size:16px;opacity:.8}
+.sw.line{border:1px solid var(--hair)}
+.foils{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:18px}
+.foil{height:96px;display:flex;flex-direction:column;justify-content:center;padding:0 24px;font-weight:700;font-size:17px;letter-spacing:.2em;text-transform:uppercase;color:#2B1E10;position:relative}
+.foil span{font-weight:400;letter-spacing:.02em;text-transform:none;font-size:15px;margin-top:4px}
+.foil i{position:absolute;right:0;top:0;bottom:0;width:64px}
+
+/* type */
+.types{display:grid;grid-template-columns:520px 1fr;gap:80px;margin-top:40px}
+.aa{font-weight:700;font-size:240px;line-height:.9;color:var(--maroon);letter-spacing:-6px}
+.spec{display:grid;grid-template-columns:230px 1fr;align-items:center;gap:20px;padding:15px 0;border-top:1px solid var(--hair)}
+.spec .k{font-weight:700;font-size:17px;line-height:1.35}
+.spec .k em{display:block;font-style:normal;font-weight:400;color:var(--ink70)}
+
+/* sizes */
+.sizes{display:flex;align-items:flex-end;gap:56px;margin-top:auto;margin-bottom:56px}
+.sz{position:relative;border:2px solid var(--maroon);background:var(--cream)}
+.sz .safe{position:absolute;left:0;right:0;background:repeating-linear-gradient(45deg,#60001630 0 8px,#0000 8px 16px)}
+.sz .mg{position:absolute;border:1px dashed var(--frame)}
+.sz b{position:absolute;left:14px;bottom:12px;font-weight:700;font-size:21px}
+.sz small{position:absolute;left:14px;bottom:40px;font-size:15px;color:var(--ink70)}
+
+/* rules */
+.rules{display:grid;grid-template-columns:1fr 1fr;gap:30px 48px}
+.rule{border-top:1px solid var(--frame);padding-top:18px}
+.rule i{font-style:normal;font-weight:700;font-size:16px;letter-spacing:.3em;color:var(--gold)}
+.rule h3{margin-top:8px}
+.rule p{margin-top:8px;font-size:19px;line-height:1.45;color:var(--ink70)}
+
+/* components */
+.comp{display:grid;grid-template-columns:1fr 1fr;gap:34px 64px;margin-top:36px}
+.box{padding:26px;background:#fff8;border:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;min-height:200px}
+.ribbon{position:relative;display:inline-block;padding:14px 48px;background:var(--maroon);color:#fff;font-weight:700;font-size:18px;line-height:1.2;letter-spacing:.22em;text-transform:uppercase;white-space:nowrap;isolation:isolate;--tail:var(--gold)}
+.ribbon::before,.ribbon::after{content:"";position:absolute;top:0;bottom:0;width:30px;background:var(--tail);z-index:-1}
+.ribbon::before{left:-22px;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,40% 50%)}
+.ribbon::after{right:-22px;clip-path:polygon(0 0,100% 0,60% 50%,100% 100%,0 100%)}
+.ribbon.gold{background:linear-gradient(90deg,#C9A24F,#F3DE9E 28%,#D9B562 55%,#F9EBC2 78%,#CDA754);color:#2B1E10;--tail:#8A6420}
+.ribbon.silver{background:linear-gradient(90deg,#8E9196,#F1F2F4 28%,#B4B7BC 55%,#FFF 78%,#93969B);color:#2B1E10;--tail:#5E6166}
+.ribbon.bronze{background:linear-gradient(90deg,#B98462,#F3D2B8 28%,#D9A783 55%,#F8E2D0 78%,#C08C69);color:#2B1E10;--tail:#8A4E2A}
+.band{height:46px;width:100%;background:var(--band) url(assets/v60/pattern-band-1920.png) left center/auto 100% no-repeat}
+.credits{display:grid;grid-template-columns:repeat(4,1fr);width:100%;text-align:center}
+.credits>div{display:flex;flex-direction:column;align-items:center;gap:12px;font-weight:700;font-size:13px;letter-spacing:.24em;color:var(--ink70)}
+.credits>div+div{border-left:1px solid var(--hair)}
+
+/* logos */
+.lgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-top:36px}
+.lg{height:180px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;border:1px solid var(--hair);background:#fff8;position:relative}
+.lg img{max-height:84px;max-width:70%}
+.lg small{position:absolute;bottom:12px;font-weight:700;font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:var(--ink70)}
+.lg.no::after{content:"";position:absolute;inset:0;background:linear-gradient(to top right,#0000 calc(50% - 2px),#C0182A calc(50% - 2px) calc(50% + 2px),#0000 calc(50% + 2px))}
+
+/* photos */
+.photos{display:grid;grid-template-columns:repeat(3,1fr);gap:40px;margin-top:40px;flex:1;min-height:0}
+.photos figure{display:flex;flex-direction:column;min-height:0}
+.photos .fr{flex:1;min-height:0;border:2px solid var(--frame);padding:12px;background:var(--paper)}
+.photos .im{width:100%;height:100%;background:center/cover no-repeat}
+.photos figcaption{margin-top:16px}
+
+/* gallery */
+.gal{display:grid;gap:28px;margin-top:40px;align-items:start}
+.gal img{width:100%;border:1px solid #0002}
+.gal figcaption{margin-top:12px;font-weight:700;font-size:18px}
+.gal figcaption span{display:block;font-weight:400;font-size:15px;color:var(--ink70);margin-top:2px}
+
+/* words */
+.words{display:grid;grid-template-columns:1fr 1fr;gap:0 72px;margin-top:36px}
+.wd{border-top:1px solid var(--hair);padding:15px 0;display:grid;grid-template-columns:240px 1fr;gap:20px;font-size:21px;line-height:1.4}
+.wd b{font-weight:700;color:var(--maroon)}
+
+/* automation */
+.flow{display:grid;grid-template-columns:repeat(5,1fr);margin-top:44px}
+.st{border:1px solid var(--frame);padding:22px;background:#fff8}
+.st+.st{border-left:0}
+.st i{font-style:normal;font-weight:700;font-size:15px;letter-spacing:.3em;color:var(--gold)}
+.st h3{margin-top:8px;color:var(--maroon)}
+.st p{margin-top:8px;font-size:17px;line-height:1.4;color:var(--ink70)}
+.st code{display:block;margin-top:12px;font-size:13px;padding:7px 9px;word-break:break-all}
+.code{margin-top:36px;display:grid;grid-template-columns:1fr 1fr;gap:56px}
+pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;line-height:1.5;background:var(--maroon);color:#F8EDE6;padding:26px 30px;white-space:pre}
+pre b{color:#F3DE9E;font-weight:400}
+.tree{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;line-height:1.7}
+.tree em{font-style:normal;color:var(--ink70)}
+</style></head>
+<body>
+
+<!-- 1 cover -->
+<section class="page cover">
+  <div class="l">
+    <img src="assets/v60/v60-brewers-cup-emblem.png" alt="V60 Brewers Cup India 2026">
+    <h1>Social design kit</h1>
+    <p>The colours, type, tiles, assets and post templates for V60 Brewers Cup India 2026, ready for automated posting.</p>
+    <div class="meta"><span>V60 Brewers Cup India 2026</span><span>December 2026</span></div>
+  </div>
+  <div class="r">
+    <img src="examples/announce-portrait.jpg" style="left:80px;top:180px;transform:rotate(-4deg)">
+    <img src="examples/winner-gold-portrait.jpg" style="left:330px;top:110px;z-index:2">
+    <img src="examples/podium-portrait.jpg" style="left:580px;top:210px;transform:rotate(4deg)">
+  </div>
+</section>
+
+<!-- 2 colour -->
+<section class="page">
+  <div class="top"><img src="assets/v60/v60-brewers-cup-emblem.png"><span class="num">02 / 12</span></div>
+  <h2>Colour</h2>
+  <p class="lead">Taken from harioindia.com and the printed certificates. Cream paper, dark brown ink, maroon for labels and the pattern band, gold for small accents.</p>
+  <div class="sw-row">
+    <div class="sw line" style="background:#FFFCF7">Paper<span>#FFFCF7 · every background</span></div>
+    <div class="sw" style="background:#24170F;color:#fff">Ink<span>#24170F · names, body text</span></div>
+    <div class="sw" style="background:#600016;color:#fff">Maroon<span>#600016 · titles, labels, ribbon</span></div>
+    <div class="sw" style="background:#6E0E1F;color:#fff">Band<span>#6E0E1F · pattern band</span></div>
+  </div>
+  <div class="sw-row" style="margin-top:18px">
+    <div class="sw" style="background:#D2414E;color:#fff">Pattern<span>#D2414E · lines inside the band</span></div>
+    <div class="sw" style="background:#B8862E;color:#fff">Gold<span>#B8862E · ribbon tails, ◆ dots</span></div>
+    <div class="sw line" style="background:#FAF7F2">Cream<span>#FAF7F2 · web page, panels</span></div>
+    <div class="sw line" style="background:#FFFCF7;box-shadow:inset 0 0 0 14px #FFFCF7,inset 0 0 0 16px rgba(96,0,22,.6)">Frame<span>maroon at 60% · photo frames, rules</span></div>
+  </div>
+  <div class="foils">
+    <div class="foil" style="background:linear-gradient(90deg,#C9A24F,#F3DE9E 28%,#D9B562 55%,#F9EBC2 78%,#CDA754)">Gold foil · Winner<span>#C9A24F → #F9EBC2 · tail #8A6420</span><i style="background:#8A6420"></i></div>
+    <div class="foil" style="background:linear-gradient(90deg,#8E9196,#F1F2F4 28%,#B4B7BC 55%,#FFF 78%,#93969B)">Silver foil · 1st Runner-Up<span>#8E9196 → #FFFFFF · tail #5E6166</span><i style="background:#5E6166"></i></div>
+    <div class="foil" style="background:linear-gradient(90deg,#B98462,#F3D2B8 28%,#D9A783 55%,#F8E2D0 78%,#C08C69)">Bronze foil · 2nd Runner-Up<span>#B98462 → #F8E2D0 · tail #8A4E2A</span><i style="background:#8A4E2A"></i></div>
+  </div>
+</section>
+
+<!-- 3 type -->
+<section class="page">
+  <div class="top"><img src="assets/v60/v60-brewers-cup-emblem.png"><span class="num">03 / 12</span></div>
+  <h2>Type</h2>
+  <div class="types">
+    <div><div class="aa">Aa</div><h3 style="margin-top:24px;font-size:40px">Noto Sans</h3><div class="small" style="margin-top:10px">One typeface for everything, in Regular (400) and Bold (700). It is the font of harioindia.com and the printed certificates. Files are in fonts/.</div>
+      <div class="small" style="margin-top:22px;font-size:60px;line-height:1.1;color:var(--ink)">ABCDEFGHIJ<br>abcdefghij<br>0123456789</div></div>
+    <div>
+      <div class="spec"><div class="k">Name<em>96 px · Bold · shrinks to fit one line</em></div><div style="font-weight:700;font-size:72px;line-height:1">Brewer Name</div></div>
+      <div class="spec"><div class="k">Title<em>76–104 px · Bold · maroon</em></div><div style="font-weight:700;font-size:56px;line-height:1;color:var(--maroon)">Thank you, Calicut.</div></div>
+      <div class="spec"><div class="k">Label<em>22 px · Bold · capitals, +0.32em</em></div><div class="kick" style="font-size:20px">Calicut Regional Round</div></div>
+      <div class="spec"><div class="k">Ribbon<em>23 px · Bold · capitals, +0.2em</em></div><div><span class="ribbon gold" style="font-size:17px;padding:12px 40px">Winner – Calicut Regional Round</span></div></div>
+      <div class="spec"><div class="k">Quote<em>30 px · Regular · maroon, gold ◆</em></div><div style="font-size:28px;color:var(--maroon)"><span style="color:var(--gold);font-size:13px;vertical-align:middle">◆</span>&nbsp;&nbsp; One pour stood above the rest. &nbsp;&nbsp;<span style="color:var(--gold);font-size:13px;vertical-align:middle">◆</span></div></div>
+      <div class="spec"><div class="k">Body<em>28–30 px · Regular · ink 72%</em></div><div style="font-size:26px;line-height:1.45;color:var(--ink70)">To every brewer, judge and guest who made the day.</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 4 sizes -->
+<section class="page">
+  <div class="top"><img src="assets/v60/v60-brewers-cup-emblem.png"><span class="num">04 / 12</span></div>
+  <h2>Tile sizes and safe zones</h2>
+  <p class="lead">Every template renders at each size from the same data. Side margins are 72 px on a 1080 px canvas. In stories, keep text out of the top 220 px and bottom 300 px, where Instagram and WhatsApp put their own buttons.</p>
+  <div class="sizes">
+    <div class="sz" style="width:324px;height:405px"><div class="mg" style="inset:14px 22px"></div><small>Feed · default</small><b>Portrait 1080 × 1350</b></div>
+    <div class="sz" style="width:324px;height:324px"><div class="mg" style="inset:14px 22px"></div><small>Feed · LinkedIn</small><b>Square 1080 × 1080</b></div>
+    <div class="sz" style="width:324px;height:576px"><div class="safe" style="top:0;height:66px"></div><div class="safe" style="bottom:0;height:90px"></div><div class="mg" style="inset:66px 22px 90px"></div><small style="bottom:134px">Stories · Reels cover</small><b style="bottom:104px">Story 1080 × 1920</b></div>
+    <div class="sz" style="width:480px;height:252px"><small>Certificate link preview</small><b>OG 1200 × 630</b></div>
+    <div style="width:330px;flex:none" class="small"><b style="color:var(--maroon)">"size"</b> in each job picks the canvas: <code>square</code>, <code>portrait</code>, <code>story</code> or <code>og</code>.<br><br>Only the share card is built for <code>og</code>: it is the picture people see when they share their certificate link.<br><br>Hatching = story safe zones.</div>
+  </div>
+</section>
+
+<!-- 5 frame & rules -->
+<section class="page">
+  <div class="top"><img src="assets/v60/v60-brewers-cup-emblem.png"><span class="num">05 / 12</span></div>
+  <div style="display:grid;grid-template-columns:1fr 560px;gap:80px;flex:1;min-height:0">
+    <div>
+      <h2>The frame never moves</h2>
+      <p class="lead" style="margin-bottom:36px">Every post sits in the same frame, like the certificate. Only the words and photos change from post to post.</p>
+      <div class="rules">
+        <div class="rule"><i>01</i><h3>Pattern band top and bottom</h3><p>46 px tall, full width, HARIO pattern in #D2414E on #6E0E1F.</p></div>
+        <div class="rule"><i>02</i><h3>Emblem at the top, centred</h3><p>The V60 Brewers Cup India 2026 emblem opens every post. Never recolour or crop it.</p></div>
+        <div class="rule"><i>03</i><h3>Credits row at the bottom</h3><p>Organised by HARIO India · Powered by ThreeSixty · Verified by Authentic8 · Authentication sponsor Ethik.</p></div>
+        <div class="rule"><i>04</i><h3>Everything centred</h3><p>Text is centred on the page. Square corners, no shadows, no gradients except the foils.</p></div>
+        <div class="rule"><i>05</i><h3>Photos framed in colour</h3><p>2 px maroon frame with a 12 px paper inset. Photos stay in full colour.</p></div>
+        <div class="rule"><i>06</i><h3>Hairlines, not boxes</h3><p>Columns split with 1 px maroon lines. Labels go above their logo or number.</p></div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;justify-content:center"><img src="examples/winner-gold-portrait.jpg" style="width:560px;border:1px solid #0002"></div>
+  </div>
+</section>
+
+<!-- 6 components -->
+<section class="page">
+  <div class="top"><img src="assets/v60/v60-brewers-cup-emblem.png"><span class="num">06 / 12</span></div>
+  <h2>Components</h2>
+  <div class="comp">
+    <div><div class="box"><div style="display:flex;gap:60px"><span class="ribbon">Participation</span><span class="ribbon gold">Winner</span></div><div style="display:flex;gap:60px"><span class="ribbon silver">1st Runner-Up</span><span class="ribbon bronze">2nd Runner-Up</span></div></div><div class="cap">Ribbons · maroon for participation, foils for awards; tails are always the darker tone</div></div>
+    <div><div class="box" style="padding:0;gap:0;justify-content:space-between"><div class="band"></div><img src="assets/v60/v60-brewers-cup-emblem.png" style="height:96px"><div class="band"></div></div><div class="cap">Pattern band (tiles sideways from assets/v60/pattern-band-maroon-tile.svg) and the emblem</div></div>
+    <div><div class="box" style="flex-direction:row;gap:48px"><div style="width:220px;height:150px;border:2px solid var(--frame);padding:10px;background:var(--paper)"><div style="width:100%;height:100%;background:url(sample-photos/event-pouring.jpg) center/cover"></div></div><div style="width:150px;height:150px;border:2px solid var(--frame);padding:8px;background:var(--paper)"><div style="width:100%;height:100%;background:var(--maroon);color:var(--paper);display:grid;place-items:center;font-weight:700;font-size:44px">JN</div></div><div style="background:#fff;border:1px solid #ddd;display:flex;align-items:center;gap:10px;padding:9px 14px"><img src="assets/partners/authentic8-icon-black.svg" style="height:16px"><b style="font-size:13px;letter-spacing:.24em">VERIFIED</b></div></div><div class="cap">Photo frame · initials tile when a judge has no photo · Verified chip on share cards</div></div>
+    <div><div class="box"><div style="font-size:30px;color:var(--maroon)"><span style="color:var(--gold);font-size:13px;vertical-align:middle">◆</span>&nbsp;&nbsp; A breath away from the top. &nbsp;&nbsp;<span style="color:var(--gold);font-size:13px;vertical-align:middle">◆</span></div><div style="display:grid;grid-template-columns:repeat(3,160px);text-align:center"><div><b style="font-size:56px;display:block;line-height:1">60</b><span class="small">brewers</span></div><div style="border-left:1px solid var(--hair)"><b style="font-size:56px;display:block;line-height:1">3</b><span class="small">on the podium</span></div><div style="border-left:1px solid var(--hair)"><b style="font-size:56px;display:block;line-height:1">8</b><span class="small">cities</span></div></div></div><div class="cap">Role quote with gold dots · numbers row with hairline dividers</div></div>
+    <div style="grid-column:1/-1"><div class="box" style="min-height:0;padding:22px 40px"><div class="credits">
+      <div>ORGANISED BY<img src="assets/v60/hario-india.png" style="height:40px"></div>
+      <div>POWERED BY<img src="assets/v60/threesixty.png" style="height:18px;margin:11px 0"></div>
+      <div>VERIFIED BY<img src="assets/partners/authentic8-lockup-black.svg" style="height:18px;margin:11px 0"></div>
+      <div>AUTHENTICATION SPONSOR<img src="assets/partners/ethik.png" style="height:52px;margin:-6px 0"></div>
+    </div></div><div class="cap">Credits row · on every post except the share card, which carries the Ethik band instead</div></div>
+  </div>
+</section>
+
+<!-- 7 logos -->
+<section class="page">
+  <div class="top"><img src="assets/v60/v60-brewers-cup-emblem.png"><span class="num">07 / 12</span></div>
+  <h2>Logos</h2>
+  <p class="lead">All transparent PNG or SVG in assets/. Use them as supplied: no recolouring, stretching or effects.</p>
+  <div class="lgrid">
+    <div class="lg"><img src="assets/v60/v60-brewers-cup-emblem.png"><small>Event emblem</small></div>
+    <div class="lg"><img src="assets/v60/hario-india.png"><small>Organiser</small></div>
+    <div class="lg"><img src="assets/v60/threesixty.png" style="max-height:34px"><small>Powered by</small></div>
+    <div class="lg"><img src="assets/partners/authentic8-lockup-black.svg" style="height:26px"><small>Verified by</small></div>
+    <div class="lg"><img src="assets/partners/ethik.png"><small>Authentication sponsor</small></div>
+    <div class="lg"><img src="assets/partners/kerala-coffee-festival.png"><small>Calicut · Regional organiser</small></div>
+    <div class="lg"><img src="assets/partners/rotana-motors.png" style="max-height:52px"><small>Calicut · Venue sponsor</small></div>
+    <div class="lg"><img src="assets/partners/ekata.png"><small>Calicut · Roastery partner</small></div>
+  </div>
+  <div class="lgrid" style="grid-template-columns:repeat(4,1fr);margin-top:20px">
+    <div class="lg"><img src="assets/partners/subko.png" style="max-height:60px"><small>Mumbai · Venue partner</small></div>
+    <div class="lg no"><img src="assets/v60/v60-brewers-cup-emblem.png" style="filter:grayscale(1)"><small>Don't recolour</small></div>
+    <div class="lg no"><img src="assets/v60/hario-india.png" style="transform:scaleX(1.5)"><small>Don't stretch</small></div>
+    <div class="lg no" style="background:#6E0E1F"><img src="assets/v60/threesixty.png" style="max-height:34px"><small style="color:#fff">Don't place on maroon</small></div>
+  </div>
+</section>
+
+<!-- 8 photos -->
+<section class="page">
+  <div class="top"><img src="assets/v60/v60-brewers-cup-emblem.png"><span class="num">08 / 12</span></div>
+  <h2>Photos</h2>
+  <div class="photos">
+    <figure><div class="fr"><div class="im" style="background-image:url(sample-photos/event-brewing.jpg)"></div></div><figcaption><h3>In action, in colour</h3><div class="small">Brewers mid-pour, hands and kettles. Always full colour, always in the frame.</div></figcaption></figure>
+    <figure><div class="fr"><div class="im" style="background-image:url(sample-photos/event-pouring.jpg)"></div></div><figcaption><h3>One person per winner post</h3><div class="small">For winner and share posts, pick a photo where that person is clearly the subject.</div></figcaption></figure>
+    <figure><div class="fr"><div class="im" style="background-image:url(sample-photos/event-group.jpg)"></div></div><figcaption><h3>Group shots for recaps</h3><div class="small">Podium and group photos for the recap and thank-you posts. The templates crop from the centre.</div></figcaption></figure>
+  </div>
+</section>
+
+<!-- 9 gallery 1 -->
+<section class="page">
+  <div class="top"><img src="assets/v60/v60-brewers-cup-emblem.png"><span class="num">09 / 12</span></div>
+  <h2>Templates · before and after the round</h2>
+  <div class="gal" style="grid-template-columns:repeat(4,1fr)">
+    <figure><img src="examples/announce-portrait.jpg"><figcaption>v60-announce<span>Next round: city, date, details</span></figcaption></figure>
+    <figure><img src="examples/judges-portrait.jpg"><figcaption>v60-judges<span>Judge panel, 2 to 6 people</span></figcaption></figure>
+    <figure><img src="examples/recap-portrait.jpg"><figcaption>v60-recap<span>The round in numbers</span></figcaption></figure>
+    <figure><img src="examples/thanks-portrait.jpg"><figcaption>v60-thanks<span>Thank you + round partners</span></figcaption></figure>
+  </div>
+</section>
+
+<!-- 10 gallery 2 -->
+<section class="page">
+  <div class="top"><img src="assets/v60/v60-brewers-cup-emblem.png"><span class="num">10 / 12</span></div>
+  <h2>Templates · results and shares</h2>
+  <div class="gal" style="grid-template-columns:repeat(5,1fr)">
+    <figure><img src="examples/winner-gold-portrait.jpg"><figcaption>v60-winner<span>award: winner</span></figcaption></figure>
+    <figure><img src="examples/winner-silver-portrait.jpg"><figcaption>v60-winner<span>award: 1st-runner-up</span></figcaption></figure>
+    <figure><img src="examples/winner-bronze-portrait.jpg"><figcaption>v60-winner<span>award: 2nd-runner-up</span></figcaption></figure>
+    <figure><img src="examples/podium-portrait.jpg"><figcaption>v60-podium<span>All three results</span></figcaption></figure>
+    <figure><img src="examples/share-portrait.jpg"><figcaption>v60-share<span>Certificate share, Ethik band</span></figcaption></figure>
+  </div>
+  <div class="pfoot"><span>Every template also renders square and story from the same data. See examples/.</span><span>V60 Brewers Cup India 2026</span></div>
+</section>
+
+<!-- 11 words -->
+<section class="page">
+  <div class="top"><img src="assets/v60/v60-brewers-cup-emblem.png"><span class="num">11 / 12</span></div>
+  <h2>Words we have agreed</h2>
+  <div class="words">
+    <div>
+      <div class="wd"><b>Award titles</b><span>Winner – [City] Regional Round<br>1st Runner-Up – [City] Regional Round<br>2nd Runner-Up – [City] Regional Round</span></div>
+      <div class="wd"><b>Not</b><span>"Regional Champion", "1st place"</span></div>
+      <div class="wd"><b>Winner</b><span>One pour stood above the rest.</span></div>
+      <div class="wd"><b>1st Runner-Up</b><span>A breath away from the top.</span></div>
+      <div class="wd"><b>2nd Runner-Up</b><span>On the podium, pour by pour.</span></div>
+      <div class="wd"><b>Participant</b><span>Every pour tells a story.</span></div>
+      <div class="wd"><b>Judge</b><span>Tasting with care, judging with heart.</span></div>
+    </div>
+    <div>
+      <div class="wd"><b>Share button</b><span>Share your joy</span></div>
+      <div class="wd"><b>Share message</b><span>First person, per role: "I won the Mumbai Regional Round of the V60 Brewers Cup India 2026! 🏆 Here's my authenticated certificate:"</span></div>
+      <div class="wd"><b>Blockchain button</b><span>Verify on blockchain <small style="font-size:12px;font-weight:700;background:var(--maroon);color:#fff;padding:3px 6px;vertical-align:middle;letter-spacing:.1em">BETA</small><br>Recorded on Ethereum Sepolia during our beta.</span></div>
+      <div class="wd"><b>Never</b><span>"testnet" near that button, or "Ethereum" without "Sepolia"</span></div>
+      <div class="wd"><b>Event name</b><span>V60 Brewers Cup India 2026 · [City] Regional Round</span></div>
+      <div class="wd"><b>Sponsor line</b><span>Ethik · Authentication sponsor · Shop now at ethikonline.com</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 12 automation -->
+<section class="page">
+  <div class="top"><img src="assets/v60/v60-brewers-cup-emblem.png"><span class="num">12 / 12</span></div>
+  <h2>How to automate a post</h2>
+  <div class="flow">
+    <div class="st"><i>01</i><h3>Data</h3><p>One row per post from the results sheet, CMS or API.</p><code>name, award, city, photo</code></div>
+    <div class="st"><i>02</i><h3>Job</h3><p>Turn it into a job: template, size, output file, data.</p><code>posts.json</code></div>
+    <div class="st"><i>03</i><h3>Render</h3><p>Headless Chromium opens the template, fills it and waits for fonts and photos.</p><code>python render.py posts.json</code></div>
+    <div class="st"><i>04</i><h3>Check</h3><p>Look at the PNG before it goes out. Long names shrink to fit; check anyway.</p><code>out/*.png</code></div>
+    <div class="st"><i>05</i><h3>Post</h3><p>Hand the PNG and caption to the scheduler.</p><code>caption from page 11</code></div>
+  </div>
+  <div class="code">
+<pre>[
+  {
+    <b>"template"</b>: "v60-winner",
+    <b>"size"</b>: "portrait",
+    <b>"out"</b>: "out/calicut-winner.png",
+    <b>"data"</b>: {
+      "award": "winner",
+      "city": "Calicut",
+      "name": "Brewer Name",
+      "photo": "photos/winner.jpg"
+    }
+  }
+]</pre>
+    <div class="tree">
+templates/<em>   one HTML per post + kit.css, kit.js</em><br>
+assets/<em>      emblem, logos, pattern band, city art</em><br>
+fonts/<em>       Noto Sans (Open Font License)</em><br>
+tokens.json<em>  colours, sizes, rules, approved wording</em><br>
+render.py<em>    jobs → PNG (Playwright)</em><br>
+posts.example.json<em>  one job for every example</em><br>
+examples/<em>    every template, rendered</em><br><br>
+<em>Each template also opens on its own in a browser<br>with sample data. Add ?size=story to preview a size.</em>
+    </div>
+  </div>
+</section>
+</body></html>

@@ -1,0 +1,39 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Authentic8 — Statement</title>
+<link rel="stylesheet" href="kit.css">
+<style>
+  .art{flex:1;min-height:0;margin:32px 0 8px;background:center/contain no-repeat}
+  .label{margin-top:8px}
+  .display{margin-top:28px}
+  .lede{margin-top:28px;max-width:860px}
+  .btn{margin-top:44px;align-self:flex-start}
+  .body{padding-bottom:56px}
+  html[data-size=square] .display{font-size:92px}
+  html[data-size=square] .art{margin-top:16px}
+  html[data-size=square] .lede{font-size:28px;margin-top:20px}
+  html[data-size=square] .btn{margin-top:32px;height:76px}
+  html[data-size=square] .body{padding-bottom:44px}
+  html[data-size=story] .display{font-size:120px}
+</style></head>
+<body>
+  <header class="top"><img class="mark" alt="Authentic8"><span class="label" data-bind="topic"></span></header>
+  <main class="body">
+    <div class="art" data-bg="art" data-show="art"></div>
+    <h1 class="display" data-keyed="title" data-lines="3"></h1>
+    <p class="lede" data-bind="lede" data-show="lede"></p>
+    <span class="btn" data-bind="cta" data-show="cta"></span>
+  </main>
+  <footer class="foot"><b>authentic8.tech</b><span data-bind="footer"></span></footer>
+<script src="kit.js"></script>
+<script>
+KIT.render({
+  topic: "Authentic8",
+  art: "assets/illustrations/process-verified.svg",
+  title: "Authenticate Digitally from Production to Purchase",
+  titleKey: "Digitally",
+  lede: "Unique, encrypted NFC chips and QR codes that anyone can check with a phone.",
+  cta: "Book a Demo",
+  footer: "Authenticate Digitally"
+});
+</script>
+</body></html>

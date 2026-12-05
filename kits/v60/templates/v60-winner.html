@@ -1,0 +1,59 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>V60 Brewers Cup — Winner / runner-up announcement</title>
+<link rel="stylesheet" href="kit.css">
+<style>
+  body{position:relative}
+  .wrap{position:absolute;inset:46px 0;padding:calc(40px + var(--safe-top)) var(--m) calc(32px + var(--safe-bottom));display:flex;flex-direction:column;align-items:center;text-align:center;z-index:2}
+  .emblem{height:150px;width:auto}
+  .ribbon{margin-top:28px;font-size:23px;letter-spacing:.2em}
+  .frame{flex:1;min-height:0;width:100%;margin-top:40px}
+  .name{margin-top:36px;max-width:100%}
+  .sub{margin-top:8px;font-size:28px;color:var(--v60-ink-70)}
+  .quote{margin-top:20px}
+  .credits{margin-top:36px}
+  html[data-size=square] .emblem{height:104px}
+  html[data-size=square] .ribbon{margin-top:22px}
+  html[data-size=square] .frame{margin-top:28px}
+  html[data-size=square] .name{margin-top:24px;font-size:80px}
+  html[data-size=square] .sub{display:none}
+  html[data-size=square] .quote{margin-top:12px;font-size:26px}
+  html[data-size=square] .credits{margin-top:24px}
+</style></head>
+<body class="v60">
+  <div class="grain"></div><div class="band t"></div><div class="band b"></div>
+  <div class="wrap">
+    <img class="emblem" src="../assets/v60/v60-brewers-cup-emblem.png" alt="V60 Brewers Cup India 2026">
+    <div class="ribbon" id="ribbon" data-fit="15"></div>
+    <div class="frame"><div data-bg="photo"></div></div>
+    <div class="name" data-bind="name" data-fit="48"></div>
+    <div class="sub" data-bind="sub" data-show="sub"></div>
+    <div class="quote" id="quote"></div>
+  <div class="credits">
+    <div><small>Organised by</small><img src="../assets/v60/hario-india.png" alt="HARIO India"></div>
+    <div><small>Powered by</small><img class="wide" src="../assets/v60/threesixty.png" alt="ThreeSixty"></div>
+    <div><small>Verified by</small><img class="wide" src="../assets/partners/authentic8-lockup-black.svg" alt="Authentic8"></div>
+    <div><small>Authentication sponsor</small><img class="round" src="../assets/partners/ethik.png" alt="Ethik"></div>
+  </div>
+  </div>
+<script src="kit.js"></script>
+<script>
+const AWARDS = {   // wording and quotes are approved — keep them as they are
+  winner:         { foil: "gold",   title: "Winner",        quote: "One pour stood above the rest." },
+  "1st-runner-up":{ foil: "silver", title: "1st Runner-Up", quote: "A breath away from the top." },
+  "2nd-runner-up":{ foil: "bronze", title: "2nd Runner-Up", quote: "On the podium, pour by pour." }
+};
+KIT.render({
+  award: "winner",                      // winner | 1st-runner-up | 2nd-runner-up
+  city: "Calicut",
+  name: "Brewer Name",
+  sub: "Café or roastery, city",         // optional
+  photo: "sample-photos/event-brewing.jpg"
+}, (d) => {
+  const a = AWARDS[d.award] || AWARDS.winner;
+  const r = document.getElementById("ribbon");
+  r.classList.add(a.foil);
+  r.textContent = `${a.title} – ${d.city} Regional Round`;
+  document.getElementById("quote").textContent = d.quote || a.quote;
+});
+</script>
+</body></html>

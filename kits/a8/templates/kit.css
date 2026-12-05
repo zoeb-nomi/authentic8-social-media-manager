@@ -1,0 +1,96 @@
+/* ==========================================================================
+   Authentic8 — social design tokens
+   Every template links this file. Change a value here and every post follows.
+   Canvas sizes (set by ?size= in the URL, see kit.js):
+     portrait 1080 × 1350   feed (default, best reach on Instagram)
+     square   1080 × 1080   feed, LinkedIn
+     story    1080 × 1920   Stories / Reels cover / WhatsApp status
+     og       1200 × 630    link preview (record card only)
+   Theme: add ?theme=dark (or "theme": "dark" in the data) for the ink version.
+   ========================================================================== */
+
+@font-face{font-family:"Satoshi";font-weight:400;src:url(../fonts/Satoshi-400.otf) format("opentype")}
+@font-face{font-family:"Satoshi";font-weight:500;src:url(../fonts/Satoshi-500.otf) format("opentype")}
+
+:root{
+  /* ---- Authentic8 colours (the website's own) ---- */
+  --a8-red:#FF0000;          /* one key word, label squares, the check */
+  --a8-ink:#101010;          /* text, dark posts */
+  --a8-paper:#FFFFFF;        /* every light background */
+  --a8-gray:#E4E4E7;         /* panels, photo backing */
+  --a8-mist:#F4F4F5;         /* soft field (gray at 38% on white) */
+  --a8-soft:rgba(16,16,16,.6);   /* secondary text */
+  --a8-line:rgba(16,16,16,.12);  /* hairlines */
+  --a8-font:"Satoshi",system-ui,sans-serif;
+
+  /* ---- theme roles (light by default) ---- */
+  --bg:var(--a8-paper);
+  --fg:var(--a8-ink);
+  --muted:var(--a8-soft);
+  --rule:var(--a8-line);
+  --field:var(--a8-mist);
+
+  /* ---- shared layout (on a 1080 px wide canvas) ---- */
+  --m:72px;                  /* outer margin */
+  --head:132px;              /* top bar: wordmark + label */
+  --foot:112px;              /* bottom bar: address + tagline */
+  --safe-top:0px;            /* story safe zones, set below */
+  --safe-bottom:0px;
+}
+html[data-theme=dark]{--bg:var(--a8-ink);--fg:var(--a8-paper);--muted:rgba(255,255,255,.62);--rule:rgba(255,255,255,.16);--field:#1B1B1B}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:var(--w);height:var(--h);overflow:hidden}
+body{position:relative;font-family:var(--a8-font);font-weight:400;color:var(--fg);background:var(--bg);-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision}
+img{display:block}
+b,strong{font-weight:500}
+[hidden]{display:none!important}
+
+/* canvas sizes */
+html[data-size=square]{--w:1080px;--h:1080px;--head:120px;--foot:100px}
+html[data-size=portrait]{--w:1080px;--h:1350px}
+html[data-size=story]{--w:1080px;--h:1920px;--safe-top:220px;--safe-bottom:300px}
+html[data-size=og]{--w:1200px;--h:630px;--m:48px}
+
+/* ---- the frame: the same on every post ---- */
+.top{position:absolute;left:var(--m);right:var(--m);top:var(--safe-top);height:var(--head);display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--rule);z-index:3}
+.top .mark{height:22px;width:auto}
+.top .label{font-size:22px}
+.foot{position:absolute;left:var(--m);right:var(--m);bottom:var(--safe-bottom);height:var(--foot);display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--rule);font-size:22px;color:var(--muted);z-index:3}
+.foot b{color:var(--fg);font-weight:500}
+.body{position:absolute;left:var(--m);right:var(--m);top:calc(var(--safe-top) + var(--head));bottom:calc(var(--safe-bottom) + var(--foot));display:flex;flex-direction:column;z-index:2}
+/* stories: the frame keeps out of the top 220 px and bottom 300 px; the paper still fills them */
+
+/* ---- type ---- */
+.label{display:inline-flex;align-items:center;gap:14px;font-size:24px;font-weight:500;line-height:1.2;color:var(--fg)}
+.label::before{content:"";flex:none;width:12px;height:12px;background:var(--a8-red)}
+.display{font-weight:500;font-size:112px;line-height:.98;letter-spacing:-.045em;color:var(--fg)}
+.h2{font-weight:500;font-size:76px;line-height:1.02;letter-spacing:-.04em;color:var(--fg)}
+.key{color:var(--a8-red);font-style:normal}
+.lede{font-size:32px;line-height:1.4;letter-spacing:-.01em;color:var(--muted)}
+.small{font-size:22px;line-height:1.4;color:var(--muted)}
+
+/* ---- components ---- */
+/* button: ink block on light, paper block on dark; square corners, arrow at the end */
+.btn{display:inline-flex;align-items:center;gap:22px;height:84px;padding:0 36px;background:var(--fg);color:var(--bg);font-size:28px;font-weight:500;letter-spacing:-.01em;white-space:nowrap}
+.btn::after{content:"→";font-size:30px}
+.btn.red{background:var(--a8-red);color:#fff}
+
+/* photo with the website's corner brackets */
+.photo{position:relative;background:var(--a8-gray) center/cover no-repeat}
+.photo i{position:absolute;width:30px;height:30px;border:0 solid #fff;z-index:1}
+.photo i:nth-child(1){left:18px;top:18px;border-left-width:3px;border-top-width:3px}
+.photo i:nth-child(2){right:18px;top:18px;border-right-width:3px;border-top-width:3px}
+.photo i:nth-child(3){left:18px;bottom:18px;border-left-width:3px;border-bottom-width:3px}
+.photo i:nth-child(4){right:18px;bottom:18px;border-right-width:3px;border-bottom-width:3px}
+
+/* Verified chip: on photos and records */
+.chip{display:inline-flex;align-items:center;gap:10px;height:52px;padding:0 20px 0 14px;background:#fff;color:var(--a8-ink);font-size:22px;font-weight:500}
+.chip img{width:32px;height:32px}
+
+/* facts row: label above value, hairline columns */
+.facts{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border-top:1px solid var(--rule)}
+.facts>div{padding:24px 24px 0 0}
+.facts>div+div{padding-left:24px;border-left:1px solid var(--rule)}
+.facts small{display:block;font-size:20px;color:var(--muted)}
+.facts b{display:block;margin-top:8px;font-size:30px;line-height:1.2;letter-spacing:-.015em}

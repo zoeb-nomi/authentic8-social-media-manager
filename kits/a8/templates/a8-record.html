@@ -1,0 +1,81 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Authentic8 — Verified record</title>
+<link rel="stylesheet" href="kit.css">
+<style>
+  /* What a tap shows: the object, its record and the Verified state.
+     Natural size is portrait; og (1200 × 630) is the link preview when a record is shared. */
+  .photo{flex:1;min-height:0;margin-top:48px}
+  .photo .chip{position:absolute;left:28px;top:28px;z-index:2}
+  .rec{margin-top:36px}
+  .obj{font-size:24px;color:var(--muted)}
+  .h2{margin-top:10px;font-size:64px}
+  .sub{margin-top:10px;font-size:28px;color:var(--muted)}
+  .fields{margin-top:28px;border-top:1px solid var(--rule)}
+  .fields div{display:flex;justify-content:space-between;gap:24px;padding:16px 0;border-bottom:1px solid var(--rule);font-size:26px}
+  .fields span{color:var(--muted)}
+  .tag{display:flex;align-items:center;gap:12px;margin-top:20px;font-size:22px;color:var(--muted)}
+  .tag img{width:30px;height:30px}
+  .body{padding-bottom:40px}
+  html[data-size=square] .photo{margin-top:32px}
+  html[data-size=square] .rec{display:grid;grid-template-columns:1fr 1fr;gap:0 40px;margin-top:28px}
+  html[data-size=square] .h2{font-size:44px}
+  html[data-size=square] .sub{font-size:22px}
+  html[data-size=square] .fields{margin-top:0}
+  html[data-size=square] .fields div{padding:10px 0;font-size:22px}
+  html[data-size=square] .tag{grid-column:1;margin-top:14px;font-size:19px}
+  html[data-size=square] .body{padding-bottom:28px}
+  html[data-size=story] .h2{font-size:72px}
+  /* og: photo left, record right, no top or bottom bar */
+  html[data-size=og] .top,html[data-size=og] .foot{display:none}
+  html[data-size=og] .body{inset:0;flex-direction:row;padding:0}
+  html[data-size=og] .photo{flex:none;width:560px;margin:0}
+  html[data-size=og] .rec{flex:1;margin:0;padding:40px 48px;display:flex;flex-direction:column}
+  html[data-size=og] .rec .mark{height:18px;margin-bottom:auto;align-self:flex-start}
+  html[data-size=og] .h2{font-size:44px}
+  html[data-size=og] .sub{font-size:21px}
+  html[data-size=og] .fields{margin-top:20px}
+  html[data-size=og] .fields div{padding:9px 0;font-size:19px}
+  html[data-size=og] .tag{font-size:17px;margin-top:14px}
+  .rec>.mark{display:none}
+  html[data-size=og] .rec>.mark{display:block}
+</style></head>
+<body>
+  <header class="top"><img class="mark" alt="Authentic8"><span class="label" data-bind="topic"></span></header>
+  <main class="body">
+    <div class="photo" data-bg="photo"><i></i><i></i><i></i><i></i>
+      <span class="chip"><img src="../assets/brand/check-red.svg" alt=""><span data-bind="state"></span></span></div>
+    <div class="rec">
+      <img class="mark" alt="Authentic8">
+      <div>
+        <p class="obj" data-bind="object"></p>
+        <h2 class="h2" data-keyed="title" data-lines="2"></h2>
+        <p class="sub" data-bind="subtitle"></p>
+      </div>
+      <div class="fields" id="fields"></div>
+      <p class="tag"><img src="../assets/brand/check-red.svg" alt=""><span data-bind="tagLine"></span></p>
+    </div>
+  </main>
+  <footer class="foot"><b>authentic8.tech</b><span data-bind="footer"></span></footer>
+<script src="kit.js"></script>
+<script>
+KIT.render({
+  topic: "Verified by Authentic8",
+  photo: "assets/projects/v60-brewers-cup/printed-certificate.jpg",
+  state: "Verified",
+  object: "Certificate",
+  title: "V60 Brewers Cup India 2026",
+  titleKey: "",
+  subtitle: "Judge · Mumbai Regional Round",
+  fields: [                      // 2 to 4
+    { label: "Holder", value: "Aman Gogri" },
+    { label: "Category", value: "V60 Pour-Over" },
+    { label: "Date", value: "10 Oct 2026" },
+    { label: "Venue", value: "Mumbai" }
+  ],
+  tagLine: "NFC tag 849D…A34A",
+  footer: "Authenticate Digitally"
+}, (d) => {
+  document.getElementById("fields").innerHTML = d.fields.map((f) => `<div><span>${KIT.esc(f.label)}</span><b>${KIT.esc(f.value)}</b></div>`).join("");
+});
+</script>
+</body></html>

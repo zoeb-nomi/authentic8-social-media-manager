@@ -1,0 +1,43 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Authentic8 — Client quote</title>
+<link rel="stylesheet" href="kit.css">
+<style>
+  .body{justify-content:center;padding:40px 0}
+  .q{font-size:200px;font-weight:500;line-height:.6;height:90px;color:var(--a8-red)}
+  .quote{margin-top:36px;font-size:54px;font-weight:500;line-height:1.18;letter-spacing:-.03em}
+  .who{display:flex;align-items:center;justify-content:space-between;gap:32px;margin-top:64px;padding-top:32px;border-top:1px solid var(--rule)}
+  .who b{display:block;font-size:32px;letter-spacing:-.015em}
+  .who span{display:block;margin-top:6px;font-size:24px;color:var(--muted)}
+  .who img{height:96px;width:auto;max-width:240px;object-fit:contain}
+  html[data-size=square] .quote{font-size:44px;margin-top:28px}
+  html[data-size=square] .q{font-size:160px;height:70px}
+  html[data-size=square] .who{margin-top:44px;padding-top:24px}
+  html[data-size=square] .who img{height:80px}
+  html[data-size=story] .quote{font-size:58px}
+</style></head>
+<body>
+  <header class="top"><img class="mark" alt="Authentic8"><span class="label" data-bind="topic"></span></header>
+  <main class="body">
+    <div class="q" aria-hidden="true">“</div>
+    <blockquote class="quote" data-bind="quote" data-lines="9"></blockquote>
+    <div class="who">
+      <div><b data-bind="name"></b><span data-bind="role"></span></div>
+      <img data-src="logo" alt="">
+    </div>
+  </main>
+  <footer class="foot"><b>authentic8.tech</b><span data-bind="footer"></span></footer>
+<script src="kit.js"></script>
+<script>
+KIT.render({
+  topic: "What our clients say",
+  quote: "We were able to quickly develop a real-time traceability prototype application and demonstrate it at one of our biggest exhibitions. The team from Authentic8 successfully delivered the project within a tight timeline and went the extra mile when necessary.",
+  name: "Husen Kapasi",
+  role: "Blockchain Lead, PwC Europe",
+  logo: "assets/partners/pwc.png",
+  logoDark: "assets/partners/pwc-white.png",   // used on dark posts; leave out if the logo works on both
+  footer: "Authenticate Digitally"
+}, (d) => {
+  if (document.documentElement.dataset.theme === "dark" && d.logoDark) d.logo = d.logoDark;
+});
+</script>
+</body></html>

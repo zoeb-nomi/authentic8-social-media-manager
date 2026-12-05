@@ -1,0 +1,48 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Authentic8 — Authentication Sponsor</title>
+<link rel="stylesheet" href="kit.css">
+<style>
+  .h2{margin-top:52px;font-size:80px}
+  .points{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;margin-top:24px}
+  .points li{list-style:none;display:grid;grid-template-columns:64px 1fr;gap:16px;padding:22px 0;border-top:1px solid var(--rule)}
+  .points li:last-child{border-bottom:1px solid var(--rule)}
+  .points small{font-size:22px;font-weight:500;color:var(--a8-red);padding-top:6px}
+  .points b{display:block;font-size:36px;line-height:1.15;letter-spacing:-.025em}
+  .points span{display:block;margin-top:6px;font-size:23px;line-height:1.4;color:var(--muted)}
+  .btn{align-self:flex-start;margin:8px 0 44px}
+  html[data-size=square] .h2{margin-top:36px;font-size:60px}
+  html[data-size=square] .points li{padding:10px 0}
+  html[data-size=square] .points b{font-size:28px}
+  html[data-size=square] .points span{font-size:19px;margin-top:2px}
+  html[data-size=square] .btn{height:72px;margin-bottom:32px}
+  html[data-size=story] .points li{padding:30px 0}
+</style></head>
+<body>
+  <header class="top"><img class="mark" alt="Authentic8"><span class="label" data-bind="topic"></span></header>
+  <main class="body">
+    <h2 class="h2" data-keyed="title" data-lines="2"></h2>
+    <ol class="points" id="points"></ol>
+    <span class="btn red" data-bind="cta" data-show="cta"></span>
+  </main>
+  <footer class="foot"><b>authentic8.tech</b><span data-bind="footer"></span></footer>
+<script src="kit.js"></script>
+<script>
+KIT.render({
+  topic: "For brands",
+  title: "Why become an Authentication Sponsor",
+  titleKey: "Authentication Sponsor",
+  points: [                      // 3 to 5
+    { title: "Part of people's wins", line: "Your brand is on the certificates, trophies and medals that people are proudest of." },
+    { title: "Trusted by the community", line: "You support the community and help build trust in it, at every event you sponsor." },
+    { title: "Behind the athletes", line: "You support athletes, and help secure the future of India's budding athletes." },
+    { title: "Content with the athletes", line: "We create a platform for you to make content with the athletes, to share on your socials." },
+    { title: "Seen in the room and online", line: "Your brand is seen at the event, and every time a certificate is opened or shared." }
+  ],
+  cta: "Become an Authentication Sponsor",
+  footer: "authentic8.tech/contact-us"
+}, (d) => {
+  document.getElementById("points").innerHTML = d.points.map((p, i) =>
+    `<li><small>0${i + 1}</small><div><b>${KIT.esc(p.title)}</b><span>${KIT.esc(p.line)}</span></div></li>`).join("");
+});
+</script>
+</body></html>

@@ -1,0 +1,1 @@
+Trimmed copy for the Social Media Manager skill: assets/projects, assets/imagery, assets/people, assets/blog and examples are not shipped. kit.js has one addition (photo position and zoom), marked in the file.

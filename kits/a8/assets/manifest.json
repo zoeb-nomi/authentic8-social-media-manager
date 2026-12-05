@@ -1,0 +1,1145 @@
+[
+  {
+    "path": "assets/backgrounds/mesh-pattern-2.svg",
+    "kind": "svg",
+    "description": "Very faint red triangle mesh (a second, taller variant).",
+    "notes": "Same rules as mesh-pattern.svg.",
+    "size": [
+      829,
+      469
+    ],
+    "usedOn": []
+  },
+  {
+    "path": "assets/backgrounds/mesh-pattern.svg",
+    "kind": "svg",
+    "description": "Very faint red triangle mesh (low, wide).",
+    "notes": "The website's section texture. At most one per post, behind text-free space; never over a photo.",
+    "size": [
+      1666,
+      469
+    ],
+    "usedOn": [
+      "home (home.css)"
+    ]
+  },
+  {
+    "path": "assets/backgrounds/triangle-mesh-pattern.svg",
+    "kind": "svg",
+    "description": "A thin strip of small faint red triangles, 1920 × 93.",
+    "notes": "A border strip for wide formats (banners, og). Not for feed posts.",
+    "size": [
+      1920,
+      93
+    ],
+    "usedOn": []
+  },
+  {
+    "path": "assets/blog/beyond-the-tag-card.png",
+    "kind": "png",
+    "description": "Hand taking a watch from a watch case (portrait).",
+    "notes": "Card image for the 'Beyond the Tag' post in the home news list.",
+    "size": [
+      1216,
+      1418
+    ],
+    "usedOn": [
+      "home news"
+    ]
+  },
+  {
+    "path": "assets/blog/beyond-the-tag.jpg",
+    "kind": "jpg",
+    "description": "Blog cover: a yellow handbag and sunglasses with the app screen of the bag.",
+    "notes": "Cover of 'Beyond the Tag: Emma's Fashionable Tale of Authenticity and Adventure'.",
+    "size": [
+      2160,
+      1216
+    ],
+    "usedOn": [
+      "blog"
+    ]
+  },
+  {
+    "path": "assets/blog/unlock-your-products-potential.jpg",
+    "kind": "jpg",
+    "description": "Blog cover: app screens of a wine bottle's story (Raya Cabernet Sauvignon) on black.",
+    "notes": "Cover of the post 'Unlock Your Product's Potential with Authentic8's Digitization Solution'.",
+    "size": [
+      1600,
+      901
+    ],
+    "usedOn": [
+      "blog"
+    ]
+  },
+  {
+    "path": "assets/brand/authentic8-icon-ink-512.png",
+    "kind": "png",
+    "description": "The loop icon as a PNG, 512 px high, transparent.",
+    "notes": "For avatars: centre it on white with generous space.",
+    "size": [
+      1059,
+      512
+    ],
+    "usedOn": []
+  },
+  {
+    "path": "assets/brand/authentic8-icon-ink.svg",
+    "kind": "svg",
+    "description": "The Authentic8 loop icon (an 8 drawn as one open stroke), ink.",
+    "notes": "Profile pictures and very small spaces only. Posts use the wordmark, never the icon alone.",
+    "size": [
+      91,
+      44
+    ],
+    "usedOn": []
+  },
+  {
+    "path": "assets/brand/authentic8-wordmark-ink-120.png",
+    "kind": "png",
+    "description": "Ink wordmark as a PNG, 120 px high, transparent.",
+    "size": [
+      1067,
+      120
+    ],
+    "usedOn": []
+  },
+  {
+    "path": "assets/brand/authentic8-wordmark-ink-480.png",
+    "kind": "png",
+    "description": "Ink wordmark as a PNG, 480 px high, transparent.",
+    "size": [
+      4266,
+      480
+    ],
+    "usedOn": []
+  },
+  {
+    "path": "assets/brand/authentic8-wordmark-ink.svg",
+    "kind": "svg",
+    "description": "The AUTHENTIC8 wordmark in ink #101010.",
+    "notes": "For one-colour or print use where red is not possible. Social posts use the red one on light.",
+    "size": [
+      391,
+      44
+    ],
+    "usedOn": []
+  },
+  {
+    "path": "assets/brand/authentic8-wordmark-red-120.png",
+    "kind": "png",
+    "description": "Red wordmark as a PNG, 120 px high, transparent.",
+    "notes": "For tools that cannot read SVG (Canva, PowerPoint).",
+    "size": [
+      1067,
+      120
+    ],
+    "usedOn": []
+  },
+  {
+    "path": "assets/brand/authentic8-wordmark-red-480.png",
+    "kind": "png",
+    "description": "Red wordmark as a PNG, 480 px high, transparent.",
+    "notes": "For large or print use in tools that cannot read SVG.",
+    "size": [
+      4266,
+      480
+    ],
+    "usedOn": []
+  },
+  {
+    "path": "assets/brand/authentic8-wordmark-red.svg",
+    "kind": "svg",
+    "description": "The AUTHENTIC8 wordmark in red #FF0000. The website's logo (header and footer).",
+    "notes": "Top left of every light post (the templates place it). Never recolour, outline, stretch or put it on a photo.",
+    "size": [
+      391,
+      44
+    ],
+    "usedOn": [
+      "every page header",
+      "home footer"
+    ]
+  },
+  {
+    "path": "assets/brand/authentic8-wordmark-white-120.png",
+    "kind": "png",
+    "description": "White wordmark as a PNG, 120 px high, transparent.",
+    "notes": "Only on ink #101010 or on a dark photo area with enough contrast.",
+    "size": [
+      1067,
+      120
+    ],
+    "usedOn": []
+  },
+  {
+    "path": "assets/brand/authentic8-wordmark-white-480.png",
+    "kind": "png",
+    "description": "White wordmark as a PNG, 480 px high, transparent.",
+    "size": [
+      4266,
+      480
+    ],
+    "usedOn": []
+  },
+  {
+    "path": "assets/brand/authentic8-wordmark-white.svg",
+    "kind": "svg",
+    "description": "The AUTHENTIC8 wordmark in white.",
+    "notes": "Top left of every dark post (the templates swap it automatically).",
+    "size": [
+      391,
+      44
+    ],
+    "usedOn": []
+  },
+  {
+    "path": "assets/brand/check-red.svg",
+    "kind": "svg",
+    "description": "Red check in a circle: the 'Verified' mark.",
+    "notes": "Used in the Verified chip on photos and records. Only next to something that is really verified.",
+    "size": [
+      28,
+      28
+    ],
+    "usedOn": [
+      "home records",
+      "case studies"
+    ]
+  },
+  {
+    "path": "assets/brand/favicon-256.png",
+    "kind": "png",
+    "description": "The website's current touch icon, 256 px: a blue linked-circles mark.",
+    "notes": "LEGACY: blue, from the earlier brand. Do not use in posts or as a logo.",
+    "size": [
+      256,
+      256
+    ],
+    "usedOn": [
+      "site metadata (every page)"
+    ]
+  },
+  {
+    "path": "assets/brand/favicon-32.png",
+    "kind": "png",
+    "description": "The website's current browser-tab icon, 32 px.",
+    "notes": "LEGACY: blue, from the earlier brand. Do not use in posts or as a logo.",
+    "size": [
+      32,
+      32
+    ],
+    "usedOn": [
+      "site metadata (every page)"
+    ]
+  },
+  {
+    "path": "assets/icons/arrow-right.png",
+    "kind": "png",
+    "description": "Black right chevron, 512 px.",
+    "notes": "Website slider arrow. In posts write '→' in text instead.",
+    "size": [
+      512,
+      512
+    ],
+    "usedOn": [
+      "older pages (WebflowPageScripts)"
+    ]
+  },
+  {
+    "path": "assets/icons/check-circle-red.svg",
+    "kind": "svg",
+    "description": "Red outline check in a circle, 28 px.",
+    "notes": "The website's list tick. Use for short lists of benefits.",
+    "size": [
+      28,
+      28
+    ],
+    "usedOn": []
+  },
+  {
+    "path": "assets/icons/chevron-down.svg",
+    "kind": "svg",
+    "description": "Small grey chevron (dropdown).",
+    "notes": "Website interface only. Not for posts.",
+    "size": [
+      37,
+      42
+    ],
+    "usedOn": [
+      "older pages (WebflowPageScripts)"
+    ]
+  },
+  {
+    "path": "assets/icons/quote-mark.svg",
+    "kind": "svg",
+    "description": "Black opening quote mark, 37 × 36.",
+    "notes": "Only above a real quote from a named person.",
+    "size": [
+      37,
+      36
+    ],
+    "usedOn": []
+  },
+  {
+    "path": "assets/illustrations/process-scan.svg",
+    "kind": "svg",
+    "description": "Isometric line drawing: a phone scanning the tag (NFC or QR). Step 2.",
+    "notes": "Pair with 'Scan NFC or QR'.",
+    "size": [
+      300,
+      224
+    ],
+    "usedOn": [
+      "home process section"
+    ]
+  },
+  {
+    "path": "assets/illustrations/process-tag.svg",
+    "kind": "svg",
+    "description": "Isometric line drawing: a product receiving an Authentic8 tag. Step 1 of the process.",
+    "notes": "Pair with the words 'Tag your product'. Ink lines with red accents; works on white.",
+    "size": [
+      300,
+      224
+    ],
+    "usedOn": [
+      "home process section"
+    ]
+  },
+  {
+    "path": "assets/illustrations/process-verified.svg",
+    "kind": "svg",
+    "description": "Isometric line drawing: the product shown as verified. Step 3.",
+    "notes": "Pair with 'See it verified'.",
+    "size": [
+      300,
+      224
+    ],
+    "usedOn": [
+      "home process section"
+    ]
+  },
+  {
+    "path": "assets/illustrations/stay-tuned.svg",
+    "kind": "svg",
+    "description": "Red envelope with a letter, on a pale pink rounded tile.",
+    "notes": "From the website's assets; not shown on any page today. Only for a newsletter or 'stay tuned' message.",
+    "size": [
+      140,
+      140
+    ],
+    "usedOn": []
+  },
+  {
+    "path": "assets/imagery/hardware-software/blockchain-dome.png",
+    "kind": "png",
+    "description": "A figure under a dome of connected nodes.",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the Hardware & Software page. Mood only; never present it as a real product.",
+    "size": [
+      847,
+      1181
+    ],
+    "usedOn": [
+      "hardware & software"
+    ]
+  },
+  {
+    "path": "assets/imagery/hardware-software/qr-chip-layer.png",
+    "kind": "png",
+    "description": "A QR code on a glowing blue chip layer.",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the Hardware & Software page. Mood only; never present it as a real product.",
+    "size": [
+      1066,
+      862
+    ],
+    "usedOn": [
+      "hardware & software"
+    ]
+  },
+  {
+    "path": "assets/imagery/hardware-software/qr-portrait.png",
+    "kind": "png",
+    "description": "A face partly covered with QR codes (portrait).",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the Hardware & Software page. Mood only; never present it as a real product.",
+    "size": [
+      725,
+      990
+    ],
+    "usedOn": [
+      "hardware & software"
+    ]
+  },
+  {
+    "path": "assets/imagery/hardware-software/statement-network-city.png",
+    "kind": "png",
+    "description": "A city at dusk under a network of glowing points.",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the Hardware & Software page. Mood only; never present it as a real product.",
+    "size": [
+      1536,
+      1024
+    ],
+    "usedOn": [
+      "hardware & software"
+    ]
+  },
+  {
+    "path": "assets/imagery/industries/coffee-tea-non-alcoholic.png",
+    "kind": "png",
+    "description": "A figure in a suit with a pour-over coffee setup, flat painted style.",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the website's 'Coffee, Tea, Non-alcoholic Beverages' page header. Use only for posts about Coffee, Tea, Non-alcoholic Beverages; it sets a mood only.",
+    "size": [
+      2560,
+      1440
+    ],
+    "usedOn": [
+      "Coffee, Tea, Non-alcoholic Beverages page"
+    ]
+  },
+  {
+    "path": "assets/imagery/industries/food-traceability.png",
+    "kind": "png",
+    "description": "A night food market with stalls and people.",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the website's 'Food Traceability' page header. Use only for posts about Food Traceability; it sets a mood only.",
+    "size": [
+      2560,
+      1440
+    ],
+    "usedOn": [
+      "Food Traceability page"
+    ]
+  },
+  {
+    "path": "assets/imagery/industries/gemstones.png",
+    "kind": "png",
+    "description": "Raw gemstones, teal and gold.",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the website's 'Gemstones' page header. Use only for posts about Gemstones; it sets a mood only.",
+    "size": [
+      2560,
+      1440
+    ],
+    "usedOn": [
+      "Gemstones page"
+    ]
+  },
+  {
+    "path": "assets/imagery/industries/lifestyle-fashion.png",
+    "kind": "png",
+    "description": "Two figures in streetwear on pink.",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the website's 'Lifestyle' page header. Use only for posts about Lifestyle; it sets a mood only.",
+    "size": [
+      2560,
+      1440
+    ],
+    "usedOn": [
+      "Lifestyle page"
+    ]
+  },
+  {
+    "path": "assets/imagery/industries/limited-edition-releases.png",
+    "kind": "png",
+    "description": "Close-up of a white sneaker with a black tag.",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the website's 'Limited Edition Releases' page header. Use only for posts about Limited Edition Releases; it sets a mood only.",
+    "size": [
+      2560,
+      1440
+    ],
+    "usedOn": [
+      "Limited Edition Releases page"
+    ]
+  },
+  {
+    "path": "assets/imagery/industries/smart-cpg-packaging.png",
+    "kind": "png",
+    "description": "Packaged goods on a shelf, close and warm.",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the website's 'Smart CPG Packaging' page header. Use only for posts about Smart CPG Packaging; it sets a mood only.",
+    "size": [
+      2560,
+      1440
+    ],
+    "usedOn": [
+      "Smart CPG Packaging page"
+    ]
+  },
+  {
+    "path": "assets/imagery/industries/supply-chain-traceability.png",
+    "kind": "png",
+    "description": "A glowing red network grid over a sea of clouds.",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the website's 'Supply Chain Traceability' page header. Use only for posts about Supply Chain Traceability; it sets a mood only.",
+    "size": [
+      2560,
+      1440
+    ],
+    "usedOn": [
+      "Supply Chain Traceability page"
+    ]
+  },
+  {
+    "path": "assets/imagery/industries/wine-spirits-beer.png",
+    "kind": "png",
+    "description": "Wine bottles and a glass, painterly.",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the website's 'Wine, Spirits and Beer' page header. Use only for posts about Wine, Spirits and Beer; it sets a mood only.",
+    "size": [
+      2560,
+      1440
+    ],
+    "usedOn": [
+      "Wine, Spirits and Beer page"
+    ]
+  },
+  {
+    "path": "assets/imagery/industry-agnostic/blockchain-cubes.png",
+    "kind": "png",
+    "description": "Black cubes linked by white lines (blockchain).",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the Industry Agnostic page. Mood only; the hooded figure suggests a threat: use only for counterfeiting or fraud topics.",
+    "size": [
+      1404,
+      1055
+    ],
+    "usedOn": [
+      "industry agnostic"
+    ]
+  },
+  {
+    "path": "assets/imagery/industry-agnostic/data-wall.png",
+    "kind": "png",
+    "description": "Two silhouettes at laptops before a colourful data wall.",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the Industry Agnostic page. Mood only; the hooded figure suggests a threat: use only for counterfeiting or fraud topics.",
+    "size": [
+      1797,
+      1258
+    ],
+    "usedOn": [
+      "industry agnostic"
+    ]
+  },
+  {
+    "path": "assets/imagery/industry-agnostic/hooded-figure-code.png",
+    "kind": "png",
+    "description": "A hooded figure made of falling code, teal (portrait).",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the Industry Agnostic page. Mood only; the hooded figure suggests a threat: use only for counterfeiting or fraud topics.",
+    "size": [
+      725,
+      944
+    ],
+    "usedOn": [
+      "industry agnostic"
+    ]
+  },
+  {
+    "path": "assets/imagery/industry-agnostic/statement-neural-head.png",
+    "kind": "png",
+    "description": "A head made of glowing teal network lines.",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the Industry Agnostic page. Mood only; the hooded figure suggests a threat: use only for counterfeiting or fraud topics.",
+    "size": [
+      1554,
+      1546
+    ],
+    "usedOn": [
+      "industry agnostic"
+    ]
+  },
+  {
+    "path": "assets/imagery/product/app-supply-chain-journey.png",
+    "kind": "png",
+    "description": "Two phones: a product journey on a map and its supply chain steps, verified on the blockchain.",
+    "notes": "For Track & Trace and supply chain posts.",
+    "size": [
+      1380,
+      1971
+    ],
+    "usedOn": [
+      "home stories"
+    ]
+  },
+  {
+    "path": "assets/imagery/product/blue-aqua-qr-hero.png",
+    "kind": "png",
+    "description": "Black panel with 'Discover Authentication, Storytelling, and Track & Trace' and a large QR tag on coral.",
+    "notes": "Has text baked in. Do not crop the text or add more text on top. Not shown on any page today.",
+    "size": [
+      1536,
+      1024
+    ],
+    "usedOn": []
+  },
+  {
+    "path": "assets/imagery/services/authenticity-verification.png",
+    "kind": "png",
+    "description": "Plush camel head wearing a chequered cap, on teal.",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the website's 'Authenticity Verification' page header. Use only for posts about Authenticity Verification; it sets a mood only.",
+    "size": [
+      1280,
+      720
+    ],
+    "usedOn": [
+      "Authenticity Verification page"
+    ]
+  },
+  {
+    "path": "assets/imagery/services/blockchain-as-a-service.png",
+    "kind": "png",
+    "description": "A pale face covered with QR codes, painterly.",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the website's 'Blockchain as a service' page header. Use only for posts about Blockchain as a service; it sets a mood only.",
+    "size": [
+      1280,
+      720
+    ],
+    "usedOn": [
+      "Blockchain as a service page"
+    ]
+  },
+  {
+    "path": "assets/imagery/services/brand-protection.png",
+    "kind": "png",
+    "description": "Back of a leather jacket glowing orange like lava.",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the website's 'Brand Protection' page header. Use only for posts about Brand Protection; it sets a mood only.",
+    "size": [
+      2560,
+      1440
+    ],
+    "usedOn": [
+      "Brand Protection page"
+    ]
+  },
+  {
+    "path": "assets/imagery/services/brand-storytelling.png",
+    "kind": "png",
+    "description": "A head exploding into colourful clouds.",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the website's 'Brand Storytelling' page header. Use only for posts about Brand Storytelling; it sets a mood only.",
+    "size": [
+      2560,
+      1440
+    ],
+    "usedOn": [
+      "Brand Storytelling page"
+    ]
+  },
+  {
+    "path": "assets/imagery/services/equipment-traceability.png",
+    "kind": "png",
+    "description": "A retro green-screen machine console.",
+    "notes": "Illustrative artwork (not a photo of a real product or customer) from the website's 'Equipment Traceability' page header. Use only for posts about Equipment Traceability; it sets a mood only.",
+    "size": [
+      2560,
+      1440
+    ],
+    "usedOn": [
+      "Equipment Traceability page"
+    ]
+  },
+  {
+    "path": "assets/partners/ethik.png",
+    "kind": "png",
+    "description": "Ethik logo (square).",
+    "notes": "Authentication sponsor of the V60 Brewers Cup India 2026.",
+    "size": [
+      200,
+      200
+    ],
+    "usedOn": [
+      "home logo strip",
+      "V60 case study"
+    ]
+  },
+  {
+    "path": "assets/partners/hario-india.png",
+    "kind": "png",
+    "description": "HARIO India logo, colour on transparent.",
+    "notes": "Sponsor of the V60 Brewers Cup India 2026. On dark posts put it on a white tile.",
+    "size": [
+      499,
+      200
+    ],
+    "usedOn": [
+      "home logo strip",
+      "V60 case study"
+    ]
+  },
+  {
+    "path": "assets/partners/karnataka-judo-association.png",
+    "kind": "png",
+    "description": "Karnataka Judo Association emblem.",
+    "notes": "Organiser of the Karnataka State Judo Championships 2023.",
+    "size": [
+      477,
+      446
+    ],
+    "usedOn": [
+      "home logo strip",
+      "judo case study"
+    ]
+  },
+  {
+    "path": "assets/partners/pwc-white.png",
+    "kind": "png",
+    "description": "PwC logo with white lettering, for dark backgrounds.",
+    "notes": "Use instead of pwc.png on ink.",
+    "size": [
+      2000,
+      1536
+    ],
+    "usedOn": []
+  },
+  {
+    "path": "assets/partners/pwc.png",
+    "kind": "png",
+    "description": "PwC logo, colour, for light backgrounds.",
+    "notes": "Seafood traceability client; quote by Husen Kapasi.",
+    "size": [
+      2000,
+      1536
+    ],
+    "usedOn": [
+      "home logo strip",
+      "home quote",
+      "PwC case study"
+    ]
+  },
+  {
+    "path": "assets/partners/stroke.png",
+    "kind": "png",
+    "description": "Stroke wordmark (wide, 940 × 127).",
+    "notes": "Equipment authenticity client.",
+    "size": [
+      940,
+      127
+    ],
+    "usedOn": [
+      "home logo strip"
+    ]
+  },
+  {
+    "path": "assets/partners/subko.png",
+    "kind": "png",
+    "description": "Subko logo.",
+    "notes": "Shown in the website's logo strip.",
+    "size": [
+      443,
+      200
+    ],
+    "usedOn": [
+      "home logo strip"
+    ]
+  },
+  {
+    "path": "assets/partners/threesixty.png",
+    "kind": "png",
+    "description": "ThreeSixty logo, colour on transparent.",
+    "notes": "Organiser of the V60 Brewers Cup India 2026.",
+    "size": [
+      600,
+      200
+    ],
+    "usedOn": [
+      "home logo strip",
+      "V60 case study"
+    ]
+  },
+  {
+    "path": "assets/partners/v60-brewers-cup.png",
+    "kind": "png",
+    "description": "V60 Brewers Cup India logo.",
+    "notes": "The event's own mark.",
+    "size": [
+      542,
+      324
+    ],
+    "usedOn": [
+      "home logo strip"
+    ]
+  },
+  {
+    "path": "assets/partners/wov-labs.svg",
+    "kind": "svg",
+    "description": "WOV Labs mark (small, teal V in a circle).",
+    "notes": "Client; quote by Americo Cacciapuoti, CEO. Small source file: keep it under 120 px.",
+    "size": [
+      58,
+      57
+    ],
+    "usedOn": [
+      "home logo strip",
+      "home quote"
+    ]
+  },
+  {
+    "path": "assets/people/adnan-aeranpurwala.jpg",
+    "kind": "jpg",
+    "description": "Adnan Aeranpurwala, Lead, Product. Square portrait, plaid shirt, smiling.",
+    "notes": "Only with his name and role, and only with his approval.",
+    "size": [
+      512,
+      512
+    ],
+    "usedOn": [
+      "about us"
+    ]
+  },
+  {
+    "path": "assets/people/ronak-shah.png",
+    "kind": "png",
+    "description": "Ronak Shah, Chief, Technology. Square portrait, checked shirt, glasses.",
+    "notes": "Only with his name and role, and only with his approval.",
+    "size": [
+      800,
+      800
+    ],
+    "usedOn": [
+      "about us"
+    ]
+  },
+  {
+    "path": "assets/people/vivek-shah.jpg",
+    "kind": "jpg",
+    "description": "Vivek Shah, Chief, Finance. Square portrait outdoors, sunglasses, mountains behind.",
+    "notes": "Only with his name and role, and only with his approval.",
+    "size": [
+      512,
+      512
+    ],
+    "usedOn": [
+      "about us"
+    ]
+  },
+  {
+    "path": "assets/projects/karnataka-judo/banner.jpg",
+    "kind": "jpg",
+    "description": "The championship banner (very wide, 3340 × 825).",
+    "notes": "Only as a wide strip; text is in Kannada and English.",
+    "size": [
+      3340,
+      825
+    ],
+    "usedOn": [
+      "home"
+    ]
+  },
+  {
+    "path": "assets/projects/karnataka-judo/championship-winners.jpg",
+    "kind": "jpg",
+    "description": "Young judokas with their medals, merit certificates and trophy at the 41st Karnataka State Sub Junior and Mini Judo Championships 2023-24.",
+    "notes": "Children: use only this published photo, never crop to one child's face.",
+    "size": [
+      2400,
+      1800
+    ],
+    "usedOn": [
+      "home",
+      "judo case study"
+    ]
+  },
+  {
+    "path": "assets/projects/karnataka-judo/medals-certificates.jpg",
+    "kind": "jpg",
+    "description": "Medal winners holding their merit certificates (close, hands and certificates).",
+    "size": [
+      1545,
+      835
+    ],
+    "usedOn": [
+      "home",
+      "judo case study"
+    ]
+  },
+  {
+    "path": "assets/projects/karnataka-judo/merit-certificates.jpg",
+    "kind": "jpg",
+    "description": "Two merit certificates and medals held up (close).",
+    "size": [
+      1360,
+      600
+    ],
+    "usedOn": [
+      "judo case study"
+    ]
+  },
+  {
+    "path": "assets/projects/karnataka-judo/trophy.jpg",
+    "kind": "jpg",
+    "description": "The championship trophy being presented.",
+    "size": [
+      877,
+      897
+    ],
+    "usedOn": [
+      "home"
+    ]
+  },
+  {
+    "path": "assets/projects/pwc/app-scan-screens.png",
+    "kind": "png",
+    "description": "App screens: PwC splash, Scan Now (QR or NFC), ready to scan, '100% Verified Product'.",
+    "notes": "Use whole on a light field (a8-screens).",
+    "size": [
+      2160,
+      1216
+    ],
+    "usedOn": [
+      "PwC case study"
+    ]
+  },
+  {
+    "path": "assets/projects/pwc/blockchain-dashboard-screens.png",
+    "kind": "png",
+    "description": "Light app screens: the catch record, product journey map and smart-contract details.",
+    "size": [
+      2600,
+      1513
+    ],
+    "usedOn": [
+      "PwC case study"
+    ]
+  },
+  {
+    "path": "assets/projects/pwc/bluefin-tuna-banner.png",
+    "kind": "png",
+    "description": "Bluefin tuna in deep blue water with the PwC mark.",
+    "notes": "Has the PwC logo in it: only for PwC posts.",
+    "size": [
+      2160,
+      1216
+    ],
+    "usedOn": [
+      "home",
+      "PwC case study"
+    ]
+  },
+  {
+    "path": "assets/projects/ss-art-gallery/app-artwork-story.png",
+    "kind": "png",
+    "description": "Two phones: Hamsa Damayanti and the story of Raja Ravi Varma, told in the Authentic8 app.",
+    "size": [
+      1380,
+      1971
+    ],
+    "usedOn": [
+      "home stories"
+    ]
+  },
+  {
+    "path": "assets/projects/ss-art-gallery/app-scan-screens.png",
+    "kind": "png",
+    "description": "Four dark app screens: Virtual Art Space, NFC and QR scan, '100% Verified Product'.",
+    "notes": "Use whole on dark (a8-screens, bleed).",
+    "size": [
+      2160,
+      1216
+    ],
+    "usedOn": [
+      "art gallery case study"
+    ]
+  },
+  {
+    "path": "assets/projects/ss-art-gallery/banner.png",
+    "kind": "png",
+    "description": "Hamsa Damayanti with the words 'Art Gallery' set over it.",
+    "notes": "Has text baked in.",
+    "size": [
+      2160,
+      1216
+    ],
+    "usedOn": [
+      "art gallery case study"
+    ]
+  },
+  {
+    "path": "assets/projects/ss-art-gallery/dashboard-screens.png",
+    "kind": "png",
+    "description": "Dark app screens: the artwork, the artist (Raja Ravi Varma), the vendor and related works.",
+    "size": [
+      2600,
+      1513
+    ],
+    "usedOn": [
+      "art gallery case study"
+    ]
+  },
+  {
+    "path": "assets/projects/ss-art-gallery/hamsa-damayanti.jpg",
+    "kind": "jpg",
+    "description": "Hamsa Damayanti by Raja Ravi Varma (1899): Damayanti in a red sari listens to a swan.",
+    "notes": "The pilot artwork of the SS Art Gallery Virtual Art Space.",
+    "size": [
+      2000,
+      1126
+    ],
+    "usedOn": [
+      "home records",
+      "home cases"
+    ]
+  },
+  {
+    "path": "assets/projects/stroke/app-check-authenticity.jpg",
+    "kind": "jpg",
+    "description": "A tamping rammer next to dark app screens: check authenticity, QR and NFC scan, '100% Verified Product'.",
+    "size": [
+      2160,
+      1216
+    ],
+    "usedOn": [
+      "Stroke case study"
+    ]
+  },
+  {
+    "path": "assets/projects/stroke/app-screens.jpg",
+    "kind": "jpg",
+    "description": "Light app screens: tamping rammer details, specifications, service requests, tutorials.",
+    "notes": "Resized to 2160 px wide from the 8640 px original.",
+    "size": [
+      2160,
+      1216
+    ],
+    "usedOn": [
+      "Stroke case study"
+    ]
+  },
+  {
+    "path": "assets/projects/stroke/app-welcome-phones.png",
+    "kind": "png",
+    "description": "Two phones: the Stroke app welcome screen, verify authenticity and warranty, catalogue, service requests.",
+    "size": [
+      1380,
+      1971
+    ],
+    "usedOn": [
+      "home stories",
+      "home popup"
+    ]
+  },
+  {
+    "path": "assets/projects/stroke/equipment-collage-2.jpg",
+    "kind": "jpg",
+    "description": "A second Stroke equipment grid with the logo.",
+    "size": [
+      2160,
+      1216
+    ],
+    "usedOn": [
+      "Stroke case study"
+    ]
+  },
+  {
+    "path": "assets/projects/stroke/equipment-collage.jpg",
+    "kind": "jpg",
+    "description": "Grid of Stroke machines (rammers, plate compactors, excavators) with the Stroke logo in the middle.",
+    "notes": "Has the Stroke logo in it.",
+    "size": [
+      2160,
+      1216
+    ],
+    "usedOn": [
+      "home records",
+      "about us"
+    ]
+  },
+  {
+    "path": "assets/projects/v60-brewers-cup/certificate-handover.jpg",
+    "kind": "jpg",
+    "description": "A judge receives his NFC certificate (portrait).",
+    "notes": "Good for story size.",
+    "size": [
+      1500,
+      2000
+    ],
+    "usedOn": [
+      "home use cases",
+      "V60 case study"
+    ]
+  },
+  {
+    "path": "assets/projects/v60-brewers-cup/certificate-share-preview.png",
+    "kind": "png",
+    "description": "The preview a shared V60 certificate shows: Aman Gogri, Judge, Mumbai Regional Round, with the Ethik sponsor panel.",
+    "notes": "A real 1200 × 630 link preview.",
+    "size": [
+      1200,
+      630
+    ],
+    "usedOn": [
+      "home cases"
+    ]
+  },
+  {
+    "path": "assets/projects/v60-brewers-cup/cupping-table.jpg",
+    "kind": "jpg",
+    "description": "Judges cupping at the Mumbai Regional Round.",
+    "size": [
+      2000,
+      1500
+    ],
+    "usedOn": [
+      "home",
+      "V60 case study"
+    ]
+  },
+  {
+    "path": "assets/projects/v60-brewers-cup/judge-pour-over.jpg",
+    "kind": "jpg",
+    "description": "A judge pours a V60 at the brew bar.",
+    "size": [
+      2000,
+      1333
+    ],
+    "usedOn": [
+      "home",
+      "V60 case study"
+    ]
+  },
+  {
+    "path": "assets/projects/v60-brewers-cup/live-certificate-screen.jpg",
+    "kind": "jpg",
+    "description": "The live V60 certificate on a phone, with the Ethik sponsor panel and the share button (tall screenshot).",
+    "notes": "Use whole (story) or crop to the top.",
+    "size": [
+      1170,
+      2532
+    ],
+    "usedOn": [
+      "home use cases",
+      "V60 case study"
+    ]
+  },
+  {
+    "path": "assets/projects/v60-brewers-cup/mumbai-winners.jpg",
+    "kind": "jpg",
+    "description": "Winners of the Mumbai Regional Round with their V60 drippers and Authentic8 certificates.",
+    "notes": "Best V60 hero picture.",
+    "size": [
+      2400,
+      1800
+    ],
+    "usedOn": [
+      "home cases",
+      "V60 case study"
+    ]
+  },
+  {
+    "path": "assets/projects/v60-brewers-cup/printed-certificate.jpg",
+    "kind": "jpg",
+    "description": "The printed V60 Brewers Cup judge certificate, with the Authentic8 tap spot in its top-right corner.",
+    "notes": "The object itself; use with a8-record.",
+    "size": [
+      2000,
+      1500
+    ],
+    "usedOn": [
+      "home records",
+      "V60 case study"
+    ]
+  },
+  {
+    "path": "assets/projects/v60-brewers-cup/winner-certificate.jpg",
+    "kind": "jpg",
+    "description": "A V60 Brewers Cup winner certificate.",
+    "size": [
+      1800,
+      1272
+    ],
+    "usedOn": [
+      "home news",
+      "V60 case study"
+    ]
+  }
+]

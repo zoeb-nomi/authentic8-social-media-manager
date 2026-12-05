@@ -1,0 +1,48 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Authentic8 — How it works</title>
+<link rel="stylesheet" href="kit.css">
+<style>
+  .h2{margin-top:52px}
+  .steps{flex:1;min-height:0;display:grid;grid-template-rows:repeat(3,1fr);margin-top:40px;border-top:1px solid var(--rule)}
+  .step{display:grid;grid-template-columns:300px 1fr;gap:40px;align-items:center;border-bottom:1px solid var(--rule);min-height:0}
+  .step:last-child{border-bottom:0}
+  .step .art{height:100%;max-height:250px;background:center/contain no-repeat}
+  .step small{display:block;font-size:22px;font-weight:500;color:var(--a8-red)}
+  .step h3{margin-top:10px;font-size:52px;font-weight:500;line-height:1.05;letter-spacing:-.035em}
+  .step p{margin-top:12px;font-size:26px;line-height:1.4;color:var(--muted)}
+  /* square: three columns */
+  html[data-size=square] .h2{margin-top:40px;font-size:64px}
+  html[data-size=square] .steps{grid-template-rows:none;grid-template-columns:repeat(3,1fr);margin-top:32px;border-top:0}
+  html[data-size=square] .step{grid-template-columns:none;grid-template-rows:280px auto 1fr;gap:16px;align-items:start;border-bottom:0;padding:24px 24px 0 0;border-top:1px solid var(--rule)}
+  html[data-size=square] .step+.step{padding-left:24px;border-left:1px solid var(--rule)}
+  html[data-size=square] .step .art{height:280px;max-height:none}
+  html[data-size=square] .step h3{font-size:36px;margin-top:6px}
+  html[data-size=square] .step p{font-size:21px}
+  html[data-size=story] .step{grid-template-columns:320px 1fr}
+</style></head>
+<body>
+  <header class="top"><img class="mark" alt="Authentic8"><span class="label" data-bind="topic"></span></header>
+  <main class="body">
+    <h2 class="h2" data-keyed="title" data-lines="2"></h2>
+    <div class="steps" id="steps"></div>
+  </main>
+  <footer class="foot"><b>authentic8.tech</b><span data-bind="footer"></span></footer>
+<script src="kit.js"></script>
+<script>
+KIT.render({
+  topic: "How it works",
+  title: "Three steps to a verified product",
+  titleKey: "verified",
+  steps: [
+    { art: "assets/illustrations/process-tag.svg", title: "Tag your product", line: "Unique, custom branded and encrypted NFC chips and QR codes." },
+    { art: "assets/illustrations/process-scan.svg", title: "Scan NFC or QR", line: "Tap the chip or scan the code with any smartphone." },
+    { art: "assets/illustrations/process-verified.svg", title: "See it verified", line: "The app authenticates it and shows its provenance history." }
+  ],
+  footer: "Authenticate Digitally"
+}, (d) => {
+  document.getElementById("steps").innerHTML = d.steps.map((s, i) =>
+    `<div class="step"><div class="art" style="background-image:url('${KIT.url(s.art)}')"></div>
+      <div><small>0${i + 1}</small><h3>${KIT.esc(s.title)}</h3><p>${KIT.esc(s.line)}</p></div></div>`).join("");
+});
+</script>
+</body></html>

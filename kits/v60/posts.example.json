@@ -1,0 +1,156 @@
+[
+  {
+    "template": "v60-announce",
+    "size": "portrait",
+    "out": "examples/announce-portrait.jpg",
+    "data": {}
+  },
+  {
+    "template": "v60-announce",
+    "size": "square",
+    "out": "examples/announce-square.jpg",
+    "data": {}
+  },
+  {
+    "template": "v60-announce",
+    "size": "story",
+    "out": "examples/announce-story.jpg",
+    "data": {}
+  },
+  {
+    "template": "v60-winner",
+    "size": "portrait",
+    "out": "examples/winner-gold-portrait.jpg",
+    "data": {}
+  },
+  {
+    "template": "v60-winner",
+    "size": "portrait",
+    "out": "examples/winner-silver-portrait.jpg",
+    "data": {
+      "award": "1st-runner-up",
+      "name": "Runner-Up One",
+      "photo": "sample-photos/event-pouring.jpg"
+    }
+  },
+  {
+    "template": "v60-winner",
+    "size": "portrait",
+    "out": "examples/winner-bronze-portrait.jpg",
+    "data": {
+      "award": "2nd-runner-up",
+      "name": "Runner-Up Two",
+      "photo": "sample-photos/event-group.jpg"
+    }
+  },
+  {
+    "template": "v60-winner",
+    "size": "square",
+    "out": "examples/winner-gold-square.jpg",
+    "data": {}
+  },
+  {
+    "template": "v60-winner",
+    "size": "story",
+    "out": "examples/winner-gold-story.jpg",
+    "data": {}
+  },
+  {
+    "template": "v60-podium",
+    "size": "portrait",
+    "out": "examples/podium-portrait.jpg",
+    "data": {}
+  },
+  {
+    "template": "v60-podium",
+    "size": "square",
+    "out": "examples/podium-square.jpg",
+    "data": {}
+  },
+  {
+    "template": "v60-podium",
+    "size": "story",
+    "out": "examples/podium-story.jpg",
+    "data": {}
+  },
+  {
+    "template": "v60-recap",
+    "size": "portrait",
+    "out": "examples/recap-portrait.jpg",
+    "data": {}
+  },
+  {
+    "template": "v60-recap",
+    "size": "square",
+    "out": "examples/recap-square.jpg",
+    "data": {}
+  },
+  {
+    "template": "v60-judges",
+    "size": "portrait",
+    "out": "examples/judges-portrait.jpg",
+    "data": {}
+  },
+  {
+    "template": "v60-judges",
+    "size": "square",
+    "out": "examples/judges-square-4.jpg",
+    "data": {
+      "judges": [
+        {
+          "name": "Judge One",
+          "title": "Roaster, Q Arabica Grader"
+        },
+        {
+          "name": "Judge Two",
+          "title": "Head of Roastery"
+        },
+        {
+          "name": "Judge Three",
+          "title": "Specialty Coffee Consultant"
+        },
+        {
+          "name": "Judge Four",
+          "title": "Café founder"
+        }
+      ]
+    }
+  },
+  {
+    "template": "v60-thanks",
+    "size": "portrait",
+    "out": "examples/thanks-portrait.jpg",
+    "data": {}
+  },
+  {
+    "template": "v60-thanks",
+    "size": "square",
+    "out": "examples/thanks-square.jpg",
+    "data": {}
+  },
+  {
+    "template": "v60-share",
+    "size": "og",
+    "out": "examples/share-og-link-preview.jpg",
+    "data": {}
+  },
+  {
+    "template": "v60-share",
+    "size": "portrait",
+    "out": "examples/share-portrait.jpg",
+    "data": {
+      "role": "winner",
+      "name": "Winner Name",
+      "photo": "sample-photos/event-brewing.jpg"
+    }
+  },
+  {
+    "template": "v60-share",
+    "size": "square",
+    "out": "examples/share-square.jpg",
+    "data": {
+      "role": "judge",
+      "name": "Judge Name"
+    }
+  }
+]

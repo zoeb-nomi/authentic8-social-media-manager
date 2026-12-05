@@ -1,0 +1,68 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>V60 Brewers Cup — Certificate share image (Ethik L-band)</title>
+<link rel="stylesheet" href="kit.css">
+<style>
+  /* The share preview a recipient posts from their digital certificate.
+     Natural size is og (1200 × 630, link preview). Portrait and square are for feed posts. */
+  :root{--col:240px;--bar:84px;--gap:8px;--logo:164px;--blackbar:360px}
+  html[data-size=portrait],html[data-size=story]{--col:270px;--bar:120px;--logo:184px;--blackbar:420px}
+  html[data-size=square]{--col:250px;--bar:104px;--logo:170px;--blackbar:380px}
+  body{position:relative;background:#fff;font-family:var(--v60-font)}
+  .stage{position:absolute;inset:var(--safe-top) 0 var(--safe-bottom)}
+  .col{position:absolute;left:0;top:0;width:var(--col);bottom:calc(var(--bar) + var(--gap));background:#000;color:#fff;
+       display:flex;flex-direction:column;align-items:center;padding:34px 20px 30px;text-align:center}
+  .ring{width:calc(var(--logo) + 12px);height:calc(var(--logo) + 12px);border:2px solid rgba(255,255,255,.85);border-radius:50%;display:grid;place-items:center}
+  .ring img{width:var(--logo);height:var(--logo)}
+  .col small{margin-top:18px;font-size:13px;font-weight:700;letter-spacing:.24em;text-transform:uppercase;color:rgba(255,255,255,.75);line-height:1.5}
+  .tag{margin-top:auto;align-self:flex-start;text-align:left}
+  .tag b{display:block;font-weight:400;font-size:30px;letter-spacing:.02em}
+  .tag span{display:block;margin-top:2px;font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:rgba(255,255,255,.7)}
+  .photo{position:absolute;left:calc(var(--col) + var(--gap));right:0;top:0;bottom:calc(var(--bar) + var(--gap));background:#333 center/cover no-repeat}
+  .photo::after{content:"";position:absolute;inset:auto 0 0;height:46%;background:linear-gradient(#0000,#000c)}
+  .chip{position:absolute;right:22px;top:22px;z-index:2;background:#fff;display:flex;align-items:center;gap:10px;padding:9px 14px}
+  .chip img{height:16px}
+  .chip span{font-size:13px;font-weight:700;letter-spacing:.24em;color:#101010}
+  .who{position:absolute;left:30px;right:30px;bottom:26px;z-index:2;color:#fff}
+  .who small{display:block;font-size:14px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;opacity:.9}
+  .who b{display:block;margin-top:8px;font-size:46px;font-weight:700;line-height:1.05;white-space:nowrap}
+  .bar{position:absolute;left:0;right:0;bottom:0;height:var(--bar);display:flex}
+  .bar .blk{width:var(--blackbar);background:#000}
+  .bar .shop{flex:1;display:flex;align-items:center;gap:22px;padding:0 30px;border:1px solid #E6E6E6;border-left:0;color:#101010}
+  .shop small{font-size:11px;font-weight:700;letter-spacing:.2em;line-height:1.35;text-transform:uppercase;color:#525252}
+  .shop b{font-size:30px;font-weight:500;letter-spacing:.01em}
+  .shop i{margin-left:auto;font-style:normal;font-size:30px}
+  html[data-size=portrait] .who b,html[data-size=story] .who b{font-size:60px}
+  html[data-size=portrait] .shop b,html[data-size=story] .shop b{font-size:38px}
+  html[data-size=story]{background:#000}
+</style></head>
+<body>
+  <div class="stage">
+    <div class="col">
+      <div class="ring"><img src="../assets/partners/ethik.png" alt="Ethik"></div>
+      <small>Authentication<br>sponsor</small>
+      <div class="tag"><b data-bind="tagline"></b><span data-bind="taglineSub"></span></div>
+    </div>
+    <div class="photo" data-bg="photo">
+      <div class="chip"><img src="../assets/partners/authentic8-icon-black.svg" alt=""><span>VERIFIED</span></div>
+      <div class="who"><small id="role"></small><b data-bind="name" data-fit="28"></b></div>
+    </div>
+    <div class="bar"><div class="blk"></div><div class="shop"><small data-bind="ctaLabel"></small><b data-bind="ctaUrl"></b><i>→</i></div></div>
+  </div>
+<script src="kit.js"></script>
+<script>
+const ROLES = { winner: "Winner", "1st-runner-up": "1st Runner-Up", "2nd-runner-up": "2nd Runner-Up", participant: "Participant", judge: "Judge" };
+KIT.render({
+  role: "participant",          // winner | 1st-runner-up | 2nd-runner-up | participant | judge
+  city: "Calicut",
+  name: "Brewer Name",
+  photo: "sample-photos/event-pouring.jpg",
+  tagline: "Wear it",
+  taglineSub: "like you mean it",
+  ctaLabel: "Shop now at",
+  ctaUrl: "ethikonline.com"
+}, (d) => {
+  document.getElementById("role").textContent = `${ROLES[d.role] || d.role} · ${d.city} Regional Round`;
+  document.querySelector(".shop small").innerHTML = (d.ctaLabel || "").replace(" ", "<br>").replace(/ (?=\S+$)/, "<br>");
+});
+</script>
+</body></html>

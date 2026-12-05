@@ -1,0 +1,1245 @@
+#!/usr/bin/env python3
+"""Authentic8 Social Media Manager: workspace tools (v0.5).
+
+Every command reads and writes plain files inside the workspace, so any step can be rerun on its own.
+
+  init      <ws>                                   create the folder structure
+  unpack    <file> <ws>                            open a workspace file (or an audit bundle) from an earlier chat
+  pack      <ws> <out.zip> [--full]                the workspace as one small file for the next chat
+  summary   <ws> [--month YYYY-MM]                 what exists, what is open and why
+  window    <ws> --from YYYY-MM-DD --to YYYY-MM-DD slots, posts, drafts and unused material in a date range
+  intake    <ws> <files-dir> [--event SLUG] [--by NAME] [--note TEXT]
+  sheets    <ws> <event> <batch>                   rebuild the contact sheets
+  tag       <ws> <event> <batch> <tags.json>       apply what Claude saw in the photos
+  event     <ws> <event> --name .. --date .. [--kit a8|v60] [--rename NEW] ...
+  fact      <ws> <event> --text ".." --source "photo:ID | person | kit | web:URL"
+  finish    <ws> <event> <batch> [--force]         clean, crop, build the library
+  cropsheet <ws> <event> [--all]                   the crops on one sheet
+  show      <ws> --post P [--sizes ..] | --unused EVENT | --photo EVENT/ID [--box x,y,w,h]
+  slot      <ws> --when "YYYY-MM-DD HH:MM" ...     add a calendar slot
+  newpost   <ws> --slug .. [--when ".."] [--event ..] [--test]
+  setdate   <ws> <post> --when ".." [--slot ID]    give a post its posting time (moves the folder)
+  fields    <kit> [template]                       the fields a template takes
+  fill      <ws> <post> <patch.json>               write tiles, caption, reel and notes into a post
+  render    <ws> <post> [--sizes portrait,square,story] [--pdf]
+  reel      <ws> <post>                            render the post's reel section to video
+  check     <ws> <post>                            mechanical faults only
+  status    <ws> <post> <status> [--reason ..] [--by ..]
+  feedback  <ws> <post> --text ".." --by NAME      record a change request
+  learn     <ws> --text ".." --by NAME             keep a standing rule for every later post
+  outliers  <ws> <posts.json> [--topic ..]         rank posts against each account's own normal (offline twin of peer_research.py)
+  bundle    <ws> <out.zip> [--extra paths]         audit bundle for the builder
+
+The workspace mirrors the Google Drive structure one to one:
+  00_Config  01_Calendar  02_Inbox  03_Library  04_Posts  05_Research  99_Log
+"""
+import argparse, datetime as dt, hashlib, json, pathlib, re, shutil, subprocess, sys, urllib.parse, zipfile
+
+import numpy as np
+from PIL import Image, ImageOps, ImageFilter, ImageDraw
+
+try:
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+except Exception:
+    pass
+try:
+    import cv2
+except Exception:
+    cv2 = None
+
+VERSION = "0.5"
+SKILL = pathlib.Path(__file__).resolve().parent.parent
+DIRS = ["00_Config", "01_Calendar", "02_Inbox", "03_Library", "04_Posts", "05_Research", "99_Log"]
+SIZES = {"portrait": (1080, 1350), "square": (1080, 1080), "story": (1080, 1920), "og": (1200, 630)}
+PHOTO = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
+VIDEO = {".mp4", ".mov", ".m4v", ".webm"}
+STATUSES = ["planned", "draft", "in_review", "changes_requested", "approved", "scheduled", "posted"]
+IMG_EXT = (".jpg", ".jpeg", ".png", ".webp", ".svg")
+
+
+def now():
+    return dt.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def jread(p, default=None):
+    p = pathlib.Path(p)
+    return json.loads(p.read_text()) if p.exists() else default
+
+
+def jwrite(p, obj):
+    p = pathlib.Path(p)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(obj, indent=2, ensure_ascii=False))
+
+
+def log(ws, **row):
+    p = pathlib.Path(ws) / "99_Log" / "runs.jsonl"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("a") as f:
+        f.write(json.dumps({"at": now(), "v": VERSION, **row}, ensure_ascii=False) + "\n")
+
+
+def kit_dir(ws, kit):
+    """A kit lives in the workspace (00_Config/kits, added by designers) or ships with the skill."""
+    for base in (pathlib.Path(ws) / "00_Config" / "kits", SKILL / "kits"):
+        if (base / kit / "templates").exists():
+            return base / kit
+    sys.exit(f"kit '{kit}' not found. Kits here: " + ", ".join(sorted(p.name for p in (SKILL / 'kits').iterdir())))
+
+
+def post_dir(ws, post):
+    for p in (pathlib.Path(ws) / "04_Posts" / post, pathlib.Path(ws) / "04_Posts" / "_drafts" / post):
+        if (p / "post.json").exists():
+            return p
+    sys.exit(f"post '{post}' not found")
+
+
+# ---------------------------------------------------------------- init / summary
+def cmd_init(a):
+    ws = pathlib.Path(a.workspace)
+    for d in DIRS:
+        (ws / d).mkdir(parents=True, exist_ok=True)
+    for f in (SKILL / "config").glob("*"):
+        if not (ws / "00_Config" / f.name).exists():
+            shutil.copy(f, ws / "00_Config" / f.name)
+    if not (ws / "01_Calendar" / "calendar.json").exists():
+        jwrite(ws / "01_Calendar" / "calendar.json", {"slots": []})
+    print("workspace ready:", ws, "| skill version", VERSION)
+
+
+def all_posts(ws):
+    out = []
+    for p in sorted((pathlib.Path(ws) / "04_Posts").glob("**/post.json")):
+        d = jread(p)
+        d["_folder"] = p.parent.name
+        out.append(d)
+    return out
+
+
+def cmd_summary(a):
+    ws = pathlib.Path(a.workspace)
+    month = a.month or dt.date.today().strftime("%Y-%m")
+    posts = all_posts(ws)
+    real = [p for p in posts if not p.get("test") and (p.get("post_at") or "").startswith(month)]
+    slots = [s for s in jread(ws / "01_Calendar" / "calendar.json", {"slots": []})["slots"] if s["post_at"].startswith(month)]
+    made = {p.get("slot_id") for p in real}
+    counts = {s: sum(1 for p in real if p["status"] == s) for s in STATUSES}
+    brief = lambda p: {"folder": p["_folder"], "post_at": p.get("post_at"), "status": p["status"], "format": p.get("format"),
+                       "channels": p.get("channels"), "open_reason": p.get("open_reason", "")}
+    res = {
+        "month": month,
+        "counts": {k: v for k, v in counts.items() if v},
+        "posts": [brief(p) for p in real],
+        "open_slots": [{**s, "open_reason": s.get("open_reason") or "nothing made yet"} for s in slots if s["id"] not in made],
+        "undated_drafts": [brief(p) for p in posts if not p.get("post_at") and not p.get("test")],
+        "test_posts_not_counted": len([p for p in posts if p.get("test")]),
+        "posts_with_missing_files": [p["_folder"] for p in posts if any(
+            not (post_dir(ws, p["_folder"]) / m["file"]).exists() for m in p.get("media", []))],
+        "inbox_waiting": [str(p.parent.relative_to(ws)) for p in (ws / "02_Inbox").glob("*/*/intake.json")
+                          if not jread(p).get("finished")],
+        "events": [jread(p).get("name") or p.parent.name for p in (ws / "03_Library").glob("*/event.json")],
+    }
+    print(json.dumps(res, indent=2, ensure_ascii=False))
+
+
+# ---------------------------------------------------------------- intake
+def sharpness(g):
+    g = g.astype(np.float32)
+    lap = -4 * g[1:-1, 1:-1] + g[:-2, 1:-1] + g[2:, 1:-1] + g[1:-1, :-2] + g[1:-1, 2:]
+    return float(lap.var())
+
+
+def dhash(im):
+    g = np.asarray(im.convert("L").resize((9, 8), Image.LANCZOS), dtype=np.int16)
+    return "".join("1" if b else "0" for b in (g[:, 1:] > g[:, :-1]).flatten())
+
+
+def faces(im):
+    """Face boxes as fractions of the image, largest first. A first guess only: Claude corrects it."""
+    if cv2 is None or not hasattr(cv2, "CascadeClassifier"):
+        return []
+    small = im.convert("L")
+    small.thumbnail((1100, 1100))
+    arr = np.asarray(small)
+    out = []
+    for name in ("haarcascade_frontalface_default.xml", "haarcascade_profileface.xml"):
+        casc = cv2.CascadeClassifier(cv2.data.haarcascades + name)
+        for (x, y, w, h) in casc.detectMultiScale(arr, scaleFactor=1.08, minNeighbors=6, minSize=(30, 30)):
+            out.append([round(x / arr.shape[1], 4), round(y / arr.shape[0], 4), round(w / arr.shape[1], 4), round(h / arr.shape[0], 4)])
+        if out:
+            break
+    return sorted(out, key=lambda b: -b[2] * b[3])[:20]
+
+
+def guess_focus(im, fs):
+    if fs:
+        w = np.array([f[2] * f[3] for f in fs])
+        return [round(float(sum((f[0] + f[2] / 2) * wi for f, wi in zip(fs, w)) / w.sum()), 3),
+                round(float(sum((f[1] + f[3] / 2) * wi for f, wi in zip(fs, w)) / w.sum()), 3)], "faces"
+    g = np.asarray(im.convert("L").resize((64, 64)).filter(ImageFilter.FIND_EDGES), dtype=np.float32) + 1e-3
+    ys, xs = np.mgrid[0:64, 0:64]
+    return [round(float((xs * g).sum() / g.sum() / 63), 3), round(float((ys * g).sum() / g.sum() / 63), 3)], "detail"
+
+
+def probe_video(p):
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(p)],
+                           capture_output=True, text=True, timeout=60)
+        j = json.loads(r.stdout)
+        v = next(s for s in j["streams"] if s["codec_type"] == "video")
+        return {"w": v["width"], "h": v["height"], "seconds": round(float(j["format"]["duration"]), 1),
+                "has_audio": any(s["codec_type"] == "audio" for s in j["streams"])}
+    except Exception as e:
+        return {"probe_error": str(e)[:120]}
+
+
+def cmd_intake(a):
+    ws, src = pathlib.Path(a.workspace), pathlib.Path(a.files)
+    stamp = dt.datetime.now().strftime("%Y-%m-%d_%H%M")
+    event = a.event or f"unsorted-{stamp[5:10].replace('-', '')}"  # name it after looking: `event --rename`
+    batch = ws / "02_Inbox" / event / stamp
+    (batch / "raw").mkdir(parents=True, exist_ok=True)
+    files, seen = [], {}
+    n = 0
+    for f in sorted(p for p in src.rglob("*") if p.is_file() and not p.name.startswith(".") and "__MACOSX" not in p.parts):
+        ext = f.suffix.lower()
+        if ext not in PHOTO | VIDEO:
+            continue
+        n += 1
+        fid = f"{n:03d}"
+        dest = batch / "raw" / f"{fid}{ext}"
+        shutil.copy(f, dest)
+        row = {"id": fid, "file": f"raw/{dest.name}", "original_name": f.name, "stem": f.stem.lower(),
+               "sha": hashlib.sha256(dest.read_bytes()).hexdigest()[:16],
+               "kind": "photo" if ext in PHOTO else "video", "usable": True, "reject_reason": ""}
+        if row["kind"] == "video":
+            row.update(probe_video(dest))
+        else:
+            im = ImageOps.exif_transpose(Image.open(dest)).convert("RGB")
+            g = np.asarray(im.convert("L").resize((512, max(1, int(512 * im.height / im.width)))))
+            fs = faces(im)
+            fp, how = guess_focus(im, fs)
+            row.update({"w": im.width, "h": im.height, "sharpness": round(sharpness(g), 1),
+                        "brightness": round(float(g.mean()) / 255, 3), "faces": fs,
+                        "focus": fp, "focus_from": how, "script_focus": fp, "subject_box": None, "dhash": dhash(im)})
+            if min(im.size) < 800:
+                row.update(usable=False, reject_reason="too small (shorter side under 800 px)")
+            elif row["sharpness"] < 25:
+                row.update(usable=False, reject_reason="blurred")
+            if row["usable"]:
+                for other, h in list(seen.items()):
+                    dist = sum(c1 != c2 for c1, c2 in zip(h, row["dhash"]))
+                    prev = next(x for x in files if x["id"] == other)
+                    if dist <= 4:  # the same picture
+                        if (row["w"] * row["h"], row["sharpness"]) > (prev["w"] * prev["h"], prev["sharpness"]):
+                            prev.update(usable=False, reject_reason=f"same picture as {fid}", duplicate_of=fid)
+                            del seen[other]
+                            seen[fid] = row["dhash"]
+                        else:
+                            row.update(usable=False, reject_reason=f"same picture as {other}", duplicate_of=other)
+                        break
+                    if dist <= 10:  # probably a burst: keep both, let Claude pick the better frame
+                        row.setdefault("similar_to", []).append(other)
+                else:
+                    seen[fid] = row["dhash"]
+        row.update({"people": [], "scene": "", "tags": [], "quality_note": "", "best_for": [],
+                    "is_document": False})
+        files.append(row)
+    # Live Photos: a short clip that shares its name with a still is that still's motion half, not separate footage.
+    stills = {f["stem"]: f["id"] for f in files if f["kind"] == "photo"}
+    for f in files:
+        if f["kind"] == "video" and f["stem"] in stills and f.get("seconds", 99) <= 4:
+            f.update(usable=False, live_photo_of=stills[f["stem"]], reject_reason=f"Live Photo clip of {stills[f['stem']]}")
+    intake = {"batch": stamp, "event": event, "received_at": now(), "uploaded_by": a.by, "note": a.note,
+              "finished": False, "files": files}
+    jwrite(batch / "intake.json", intake)
+    sheets = contact_sheets(batch, files)
+    log(ws, step="intake", event=event, batch=stamp, files=len(files), usable=sum(f["usable"] for f in files))
+    print(json.dumps({"event": event, "batch": stamp, "files": len(files),
+                      "photos_usable": sum(1 for f in files if f["usable"] and f["kind"] == "photo"),
+                      "videos_usable": sum(1 for f in files if f["usable"] and f["kind"] == "video"),
+                      "set_aside": [(f["id"], f["reject_reason"]) for f in files if not f["usable"]],
+                      "look_alikes_to_choose_between": [(f["id"], f["similar_to"]) for f in files if f.get("similar_to")],
+                      "contact_sheets": [str(s.relative_to(ws)) for s in sheets]}, indent=2))
+
+
+def contact_sheets(batch, files, cell=640, cols=3, per_sheet=6):
+    """Large sheets, six photos each, so sharpness and small text can be judged. Face boxes drawn in red."""
+    ph = [f for f in files if f["kind"] == "photo"]
+    out = []
+    for s in range(0, len(ph), per_sheet):
+        chunk = ph[s:s + per_sheet]
+        rows = -(-len(chunk) // cols)
+        sheet = Image.new("RGB", (cols * cell, rows * (cell + 40)), "white")
+        d = ImageDraw.Draw(sheet)
+        for i, f in enumerate(chunk):
+            im = ImageOps.exif_transpose(Image.open(batch / f["file"])).convert("RGB")
+            im.thumbnail((cell - 10, cell - 10))
+            x = (i % cols) * cell + (cell - im.width) // 2
+            y = (i // cols) * (cell + 40) + (cell - im.height) // 2
+            sheet.paste(im, (x, y))
+            for fx, fy, fw, fh in f.get("faces", []):
+                d.rectangle([x + fx * im.width, y + fy * im.height, x + (fx + fw) * im.width, y + (fy + fh) * im.height], outline="red", width=2)
+            label = f"{f['id']}  {f['w']}x{f['h']}" + ("" if f["usable"] else "  SET ASIDE: " + f["reject_reason"][:34])
+            d.text(((i % cols) * cell + 8, (i // cols) * (cell + 40) + cell + 10), label, fill="black" if f["usable"] else "red")
+        p = batch / f"contact-sheet-{s // per_sheet + 1}.jpg"
+        sheet.save(p, quality=84)
+        out.append(p)
+    return out
+
+
+def cmd_sheets(a):
+    batch = pathlib.Path(a.workspace) / "02_Inbox" / a.event / a.batch
+    print([p.name for p in contact_sheets(batch, jread(batch / "intake.json")["files"])])
+
+
+# ---------------------------------------------------------------- event record and facts
+def event_path(ws, event):
+    return pathlib.Path(ws) / "03_Library" / event / "event.json"
+
+
+def cmd_event(a):
+    ws = pathlib.Path(a.workspace)
+    if a.rename and a.rename != a.event:
+        for top in ("02_Inbox", "03_Library"):
+            if (ws / top / a.event).exists():
+                (ws / top / a.event).rename(ws / top / a.rename)
+        for p in (ws / "02_Inbox" / a.rename).glob("*/intake.json"):
+            d = jread(p)
+            d["event"] = a.rename
+            jwrite(p, d)
+        m = ws / "03_Library" / a.rename / "manifest.json"
+        if m.exists():
+            d = jread(m)
+            d["event"] = a.rename
+            jwrite(m, d)
+        a.event = a.rename
+    p = event_path(ws, a.event)
+    ev = jread(p, {"slug": a.event, "name": "", "date": "", "city": "", "venue": "", "organiser": "", "kit": "a8",
+                   "authentic8_role": "", "partners": [], "results": [], "facts": []})
+    for k in ("name", "date", "city", "venue", "organiser", "kit", "authentic8_role"):
+        if getattr(a, k):
+            ev[k] = getattr(a, k)
+    ev["slug"] = a.event
+    jwrite(p, ev)
+    print(json.dumps(ev, indent=2, ensure_ascii=False))
+
+
+def cmd_fact(a):
+    p = event_path(a.workspace, a.event)
+    ev = jread(p) or sys.exit("run `event` first")
+    if not re.match(r"^(photo:\S+|person|kit|web:\S+)$", a.source):
+        sys.exit("source must be photo:<id>, person, kit or web:<url>")
+    ev["facts"].append({"n": len(ev["facts"]) + 1, "text": a.text, "source": a.source})
+    jwrite(p, ev)
+    print("fact", len(ev["facts"]), "saved")
+
+
+# ---------------------------------------------------------------- finish (photo editing)
+def auto_tone(im, strength=0.6):
+    """Gentle, consistent clean-up: white balance, exposure, contrast, light sharpen. Never a filter look."""
+    a = np.asarray(im, dtype=np.float32)
+    lum = a.mean(axis=2)
+    hi = a[lum >= np.percentile(lum, 95)]
+    if len(hi):
+        gain = hi.mean() / np.maximum(hi.mean(axis=0), 1)
+        a *= 1 + (np.clip(gain, 0.85, 1.18) - 1) * 0.5
+    lo, hi_ = np.percentile(a, 0.5), np.percentile(a, 99.5)
+    if hi_ - lo > 40:
+        a = a * (1 - strength) + ((a - lo) * 255.0 / (hi_ - lo)) * strength
+    mid = np.clip(a, 0, 255).mean() / 255
+    gamma = float(np.clip(np.log(0.46) / np.log(max(mid, 1e-3)), 0.8, 1.25))
+    a = 255 * (np.clip(a, 0, 255) / 255) ** gamma
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).filter(ImageFilter.UnsharpMask(radius=1.6, percent=60, threshold=3))
+
+
+def crop_box(W, H, ratio, focus, box=None):
+    """Crop of the given ratio centred on the focus. With a subject box the crop zooms in as far as the box
+    allows (plus 12% air each side), never below 45% of the largest possible crop. Returns x, y, w, h in pixels."""
+    cw, ch = (W, W / ratio) if W / H < ratio else (H * ratio, H)
+    if box:
+        need = max(box[2] * W * 1.24 / cw, box[3] * H * 1.24 / ch, 0.45)
+        if need < 1:
+            cw, ch = cw * need, ch * need
+        focus = [box[0] + box[2] / 2, box[1] + box[3] / 2]
+    x = min(max(focus[0] * W - cw / 2, 0), W - cw)
+    y = min(max(focus[1] * H - ch / 2, 0), H - ch)
+    return int(x), int(y), int(cw), int(ch)
+
+
+def cut_faces(fs, W, H, x, y, cw, ch, box=None):
+    """How many detected faces a crop cuts THROUGH. Faces wholly outside the crop are a choice, not a fault.
+    When Claude has marked a subject box, only faces whose centre is inside it count (the rest are bystanders
+    or false detections)."""
+    n = 0
+    for fx, fy, fw, fh in fs:
+        if box and not (box[0] <= fx + fw / 2 <= box[0] + box[2] and box[1] <= fy + fh / 2 <= box[1] + box[3]):
+            continue
+        x0, y0, x1, y1 = fx * W, fy * H, (fx + fw) * W, (fy + fh) * H
+        inside = x0 >= x and y0 >= y and x1 <= x + cw and y1 <= y + ch
+        outside = x1 <= x or x0 >= x + cw or y1 <= y or y0 >= y + ch
+        n += not inside and not outside
+    return n
+
+
+def cmd_finish(a):
+    ws = pathlib.Path(a.workspace)
+    batch = ws / "02_Inbox" / a.event / a.batch
+    intake = jread(batch / "intake.json") or sys.exit("no such batch")
+    lib = ws / "03_Library" / a.event
+    (lib / "clean").mkdir(parents=True, exist_ok=True)
+    manifest = jread(lib / "manifest.json", {"event": a.event, "assets": []})
+    old = {x["id"]: x for x in manifest["assets"]}
+    done, warnings = 0, []
+    for f in intake["files"]:
+        if not f["usable"] and not (f["kind"] == "video" and f.get("live_photo_of")):
+            old.pop(f["id"], None)
+            continue  # a Live Photo's short clip stays: it is real motion for reels
+        if f["id"] in old and not a.force:
+            continue
+        keep = {k: f.get(k) for k in ("id", "kind", "original_name", "w", "h", "people", "scene", "tags", "quality_note",
+                                      "best_for", "is_document")}
+        used = old.get(f["id"], {}).get("used_in", [])
+        if f["kind"] == "video":
+            (lib / "video").mkdir(exist_ok=True)
+            name = pathlib.Path(f["file"]).name
+            shutil.copy(batch / f["file"], lib / "video" / name)
+            old[f["id"]] = keep | {"seconds": f.get("seconds"), "has_audio": f.get("has_audio"), "batch": a.batch,
+                                   "file": f"video/{name}", "used_in": used,
+                                   "live_photo_of": f.get("live_photo_of")}
+            done += 1
+            continue
+        im = ImageOps.exif_transpose(Image.open(batch / f["file"])).convert("RGB")
+        clean = auto_tone(im)
+        if max(clean.size) > 3000:
+            clean.thumbnail((3000, 3000), Image.LANCZOS)
+        clean.save(lib / "clean" / f"{f['id']}.jpg", quality=93)
+        crops, warn = {}, {}
+        if not f.get("is_document"):  # documents and screens are never cropped
+            for s in ("portrait", "square", "story"):
+                w, h = SIZES[s]
+                x, y, cw, ch = crop_box(clean.width, clean.height, w / h, f["focus"], f.get("subject_box"))
+                cut = cut_faces(f.get("faces", []), clean.width, clean.height, x, y, cw, ch, f.get("subject_box"))
+                if cut:
+                    warn[s] = f"{cut} face(s) inside your subject box are cut by the edge of this crop"
+                (lib / s).mkdir(exist_ok=True)
+                clean.crop((x, y, x + cw, y + ch)).resize((w, h), Image.LANCZOS).save(lib / s / f"{f['id']}.jpg", quality=92)
+                crops[s] = f"{s}/{f['id']}.jpg"
+        if warn:
+            warnings.append((f["id"], warn))
+        old[f["id"]] = keep | {"sharpness": f["sharpness"], "focus": f["focus"], "focus_from": f["focus_from"], "script_focus": f.get("script_focus"),
+                               "subject_box": f.get("subject_box"), "faces": f["faces"], "batch": a.batch,
+                               "clean": f"clean/{f['id']}.jpg", "crops": crops, "crop_warnings": warn, "used_in": used}
+        done += 1
+    manifest["assets"] = sorted(old.values(), key=lambda x: x["id"])
+    intake["finished"] = True
+    jwrite(batch / "intake.json", intake)
+    jwrite(lib / "manifest.json", manifest)
+    log(ws, step="finish", event=a.event, batch=a.batch, assets=done, crop_warnings=len(warnings))
+    print(json.dumps({"library": str(lib.relative_to(ws)), "assets_finished": done, "crop_warnings": warnings}, indent=1))
+
+
+# ---------------------------------------------------------------- calendar and posts
+def cmd_slot(a):
+    ws = pathlib.Path(a.workspace)
+    p = ws / "01_Calendar" / "calendar.json"
+    cal = jread(p, {"slots": []})
+    when = dt.datetime.strptime(a.when, "%Y-%m-%d %H:%M")
+    slot = {"id": f"{when:%Y%m%d-%H%M}-{a.kind}", "post_at": f"{when:%Y-%m-%dT%H:%M}", "event": a.event, "kind": a.kind,
+            "channels": a.channels.split(","), "note": a.note, "open_reason": ""}
+    cal["slots"] = sorted([x for x in cal["slots"] if x["id"] != slot["id"]] + [slot], key=lambda x: x["post_at"])
+    jwrite(p, cal)
+    print("slot", slot["id"])
+
+
+def cmd_newpost(a):
+    ws = pathlib.Path(a.workspace)
+    ev = jread(event_path(ws, a.event), {}) if a.event else {}
+    if a.when:
+        when = dt.datetime.strptime(a.when, "%Y-%m-%d %H:%M")
+        folder, post_at = ws / "04_Posts" / f"{when:%Y-%m-%d_%H%M}_{a.slug}", f"{when:%Y-%m-%dT%H:%M}"
+    else:
+        folder, post_at = ws / "04_Posts" / "_drafts" / a.slug, None
+    folder.mkdir(parents=True, exist_ok=True)
+    post = {"id": folder.name, "slot_id": a.slot, "event": a.event, "post_at": post_at, "timezone": "Asia/Kolkata",
+            "test": bool(a.test), "channels": a.channels.split(","), "format": a.format, "kit": a.kit or ev.get("kit", "a8"),
+            "status": "draft", "open_reason": "", "why": "", "research_refs": [], "hook": "", "hooks_drafted": [],
+            "caption": "", "hashtags": [], "hashtags_basis": "", "alt_text": [], "tiles": [], "claims": [],
+            "review_notes": "", "media": [], "check": {}, "history": [{"at": now(), "status": "draft", "by": "agent"}]}
+    if not (folder / "post.json").exists():
+        jwrite(folder / "post.json", post)
+    print(folder.name)
+
+
+def template_fields(html):
+    """Top-level field names a kit template takes, read from its sample data block."""
+    m = re.search(r"KIT\.render\(\{(.*?)\n\}", html.read_text(), re.S)
+    return re.findall(r"^  (\w+):", m.group(1), re.M) if m else []
+
+
+def cmd_fields(a):
+    kit = kit_dir(a.workspace or ".", a.kit)
+    if a.template:
+        print(template_fields(kit / "templates" / f"{a.template}.html"), "| optional on any photo field: <field>Pos, <field>Zoom")
+    else:
+        print(json.dumps({p.stem: template_fields(p) for p in sorted((kit / "templates").glob("*.html"))}, indent=1))
+
+
+def chrome_shot(html, size, data, out, theme=""):
+    w, h = SIZES[size]
+    url = f"{html.as_uri()}?size={size}{'&theme=' + theme if theme else ''}&data={urllib.parse.quote(json.dumps(data))}"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    png = out.with_suffix(".tmp.png")
+    r = subprocess.run(["google-chrome", "--headless=new", "--no-sandbox", "--disable-gpu", "--hide-scrollbars",
+                        "--allow-file-access-from-files", "--force-device-scale-factor=1",
+                        f"--window-size={w},{h}", "--virtual-time-budget=8000", f"--screenshot={png}", url],
+                       capture_output=True, text=True, timeout=120)
+    if not png.exists():
+        sys.exit("render failed: " + r.stderr[-400:])
+    im = Image.open(png).convert("RGB").crop((0, 0, w, h))
+    im.save(out, quality=92)
+    png.unlink()
+    return im
+
+
+def cmd_render(a):
+    """post.json tiles: [{template, data, out, theme?, sizes?}]. Image paths in data are workspace- or kit-relative."""
+    ws = pathlib.Path(a.workspace)
+    folder = post_dir(ws, a.post)
+    post = jread(folder / "post.json")
+    kit = kit_dir(ws, post["kit"])
+    used = set()
+
+    def fix(v):
+        if isinstance(v, dict):
+            return {k: fix(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [fix(x) for x in v]
+        if isinstance(v, str) and v.lower().endswith(IMG_EXT) and "://" not in v:
+            for base in (ws, kit):
+                if (base / v).exists():
+                    m = re.match(r"03_Library/([^/]+)/[^/]+/([^/.]+)\.", v)
+                    if m:
+                        used.add(m.groups())
+                    return (base / v).resolve().as_uri()
+            sys.exit(f"image not found: {v}")
+        return v
+
+    missing = {}
+    for t in post["tiles"]:
+        gaps = [k for k in template_fields(kit / "templates" / f"{t['template']}.html") if k not in t.get("data", {})]
+        if gaps:
+            missing[t["out"]] = gaps
+    post["missing_fields"] = missing
+    if missing and not a.allow_sample:
+        jwrite(folder / "post.json", post)
+        sys.exit("NOT RENDERED. Fields left out would show the kit's sample text. Give each a value, or \"\" to leave it blank: " + json.dumps(missing))
+    sizes = a.sizes.split(",")
+    for t in post["tiles"]:
+        if t.get("data", {}).get("photoPos"):
+            t["data"]["position"] = t["data"]["photoPos"]
+    media, pdf_pages = [], []
+    for t in post["tiles"]:
+        for s in t.get("sizes") or sizes:
+            data = {**t.get("data", {}), **(t.get("by_size", {}).get(s, {}))}
+            if t.get("by_size", {}).get(s, {}).get("photoPos"):
+                data["position"] = data["photoPos"]
+            im = chrome_shot(kit / "templates" / f"{t['template']}.html", s, fix(data), folder / s / t["out"], t.get("theme", ""))
+            media.append({"file": f"{s}/{t['out']}", "size": s, "w": im.width, "h": im.height})
+            if s == a.pdf_size:
+                pdf_pages.append(im)
+    if a.pdf and len(pdf_pages) > 1:
+        pdf_pages[0].save(folder / "linkedin-carousel.pdf", save_all=True, append_images=pdf_pages[1:], resolution=144)
+        media.append({"file": "linkedin-carousel.pdf", "size": "pdf", "pages": len(pdf_pages)})
+    post["media"] = media
+    post["check"] = {}  # a new render must be checked again
+    post["history"].append({"at": now(), "event": "rendered", "tiles": len(post["tiles"]), "sizes": sizes, "by": "agent"})
+    jwrite(folder / "post.json", post)
+    (folder / "caption.txt").write_text(post.get("caption", "") + ("\n\n" + " ".join(post["hashtags"]) if post.get("hashtags") else ""))
+    for ev, aid in used:
+        m = ws / "03_Library" / ev / "manifest.json"
+        man = jread(m)
+        for x in man["assets"]:
+            if x["id"] == aid and post["id"] not in x["used_in"]:
+                x["used_in"].append(post["id"])
+        jwrite(m, man)
+    log(ws, step="render", post=post["id"], files=len(media))
+    print(json.dumps({"post": post["id"], "files": [m["file"] for m in media]}))
+
+
+def tile_strings(v):
+    if isinstance(v, dict):
+        for k, x in v.items():
+            if not k.endswith(("Pos", "Zoom", "Key")) and k not in ("position", "theme"):
+                yield from tile_strings(x)
+    elif isinstance(v, list):
+        for x in v:
+            yield from tile_strings(x)
+    elif isinstance(v, str) and v.strip() and not v.lower().endswith(IMG_EXT):
+        yield v.strip()
+
+
+def cmd_check(a):
+    """Mechanical faults only: missing files, sample text, placeholders, sources that do not exist.
+    Whether a line is true, kind and worth posting is Claude's judgement, written in `claims` and `review_notes`."""
+    ws = pathlib.Path(a.workspace)
+    folder = post_dir(ws, a.post)
+    post = jread(folder / "post.json")
+    ev = jread(event_path(ws, post["event"]), {}) if post.get("event") else {}
+    facts = {f["n"] for f in ev.get("facts", [])}
+    problems, notes = [], []
+    if post.get("missing_fields"):
+        problems.append("tiles still have fields that show sample text")
+    if not post.get("media"):
+        problems.append("nothing rendered")
+    for m in post.get("media", []):
+        if not (folder / m["file"]).exists():
+            problems.append(f"missing file {m['file']}")
+    for c in post.get("claims", []):
+        for src in re.findall(r"fact:(\d+)", str(c.get("source", ""))):
+            if int(src) not in facts:
+                problems.append(f"claim cites fact:{src}, which is not in the event record: {str(c.get('line'))[:70]}")
+    if not post.get("claims"):
+        notes.append("no claims listed: say what each factual line rests on, or that the post makes none")
+    text = post.get("caption", "") + " " + " ".join(s for t in post["tiles"] for s in tile_strings(t.get("data", {})))
+    placeholders = sorted(set(re.findall(r"\[[^\]]+\]", text)))
+    if placeholders:
+        notes.append(f"placeholders to fill before approval: {placeholders}")
+    outs = {t["out"] for t in post["tiles"]}
+    if outs and len(post.get("alt_text", [])) != len(outs):
+        notes.append(f"{len(outs)} tiles but {len(post.get('alt_text', []))} alt texts")
+    post["check"] = {"at": now(), "ok": not problems, "problems": problems, "notes": notes, "blocks_approval": [n for n in notes if n.startswith("placeholders")]}
+    jwrite(folder / "post.json", post)
+    log(ws, step="check", post=post["id"], ok=not problems, problems=len(problems), notes=len(notes))
+    print(json.dumps(post["check"], indent=1, ensure_ascii=False))
+    if problems:
+        sys.exit(1)
+
+
+def cmd_status(a):
+    ws = pathlib.Path(a.workspace)
+    folder = post_dir(ws, a.post)
+    post = jread(folder / "post.json")
+    if a.status not in STATUSES:
+        sys.exit("status must be one of " + ", ".join(STATUSES))
+    if a.status in ("in_review", "approved", "scheduled", "posted") and not post.get("check", {}).get("ok"):
+        sys.exit("run `check` first: this post has not passed it since its last render")
+    if a.status in ("approved", "scheduled", "posted"):
+        if post["check"].get("blocks_approval"):
+            sys.exit("cannot approve yet: " + "; ".join(post["check"]["blocks_approval"]))
+        if not post.get("post_at"):
+            sys.exit("cannot approve an undated draft: it needs a posting date first")
+    post["status"], post["open_reason"] = a.status, a.reason
+    post["history"].append({"at": now(), "status": a.status, "by": a.by, "note": a.reason})
+    jwrite(folder / "post.json", post)
+    log(ws, step="status", post=post["id"], status=a.status, by=a.by)
+    print(post["id"], "->", a.status)
+
+
+# ---------------------------------------------------------------- helpers for Claude's own writing
+def cmd_tag(a):
+    """Merge Claude's look into intake.json. tags.json: {"<id>": {field: value, ...}, ...}."""
+    p = pathlib.Path(a.workspace) / "02_Inbox" / a.event / a.batch / "intake.json"
+    d, tags = jread(p), jread(a.tags)
+    for f in d["files"]:
+        if f["id"] in tags:
+            t = tags[f["id"]]
+            if t.get("subject_box") and "focus" not in t:
+                b = t["subject_box"]
+                t["focus"] = [round(b[0] + b[2] / 2, 3), round(b[1] + b[3] / 2, 3)]
+            if "focus" in t or "subject_box" in t:
+                t.setdefault("focus_from", "claude")
+            f.update(t)
+    jwrite(p, d)
+    print("tagged", len([f for f in d["files"] if f["id"] in tags]), "files")
+
+
+def cmd_fill(a):
+    """Merge a JSON file into a post's post.json (tiles, caption, hooks, why, alt_text, claims, ...)."""
+    folder = post_dir(a.workspace, a.post)
+    post = jread(folder / "post.json")
+    post.update(jread(a.patch))
+    jwrite(folder / "post.json", post)
+    print("filled", sorted(jread(a.patch).keys()))
+
+
+def cmd_cropsheet(a):
+    """One sheet showing the portrait, square and story crop of each photo (all, or only those with warnings)."""
+    lib = pathlib.Path(a.workspace) / "03_Library" / a.event
+    assets = [x for x in jread(lib / "manifest.json")["assets"] if x.get("crops") and (a.all or x.get("crop_warnings"))]
+    if not assets:
+        print("no crops to show")
+        return
+    sheet = Image.new("RGB", (len(assets) * 800, 520), "white")
+    d = ImageDraw.Draw(sheet)
+    for i, x in enumerate(assets):
+        ox = i * 800
+        for s, w in (("portrait", 384), ("square", 240), ("story", 135)):
+            im = Image.open(lib / x["crops"][s])
+            im.thumbnail((w, 480))
+            sheet.paste(im, (ox + 8, 8))
+            ox += w + 8
+        d.text((i * 800 + 8, 496), f"{x['id']}  {json.dumps(x.get('crop_warnings') or {})[:110]}", fill="black")
+    out = lib / "crop-sheet.jpg"
+    sheet.save(out, quality=84)
+    print(out)
+
+
+# ---------------------------------------------------------------- audit bundle
+def cmd_bundle(a):
+    """Everything the builder needs to audit a run, without raw photos, full-size edits or the extra sizes."""
+    ws = pathlib.Path(a.workspace)
+    n = 0
+    with zipfile.ZipFile(a.out, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in sorted(x for x in ws.rglob("*") if x.is_file()):
+            parts = p.relative_to(ws).parts
+            if parts[0] in ("02_Inbox", "03_Library") and any(d in parts for d in ("raw", "clean", "video", "square", "story")):
+                continue
+            if parts[0] == "04_Posts" and any(d in parts for d in ("square", "story")):
+                continue
+            z.write(p, "workspace/" + "/".join(parts))
+            n += 1
+        for extra in a.extra or []:
+            e = pathlib.Path(extra)
+            for p in ([e] if e.is_file() else sorted(x for x in e.rglob("*") if x.is_file())):
+                z.write(p, "session/" + (p.name if e.is_file() else str(p.relative_to(e.parent))))
+                n += 1
+        z.writestr("VERSION.txt", f"skill version {VERSION}\nbundled {now()}\n")
+    print(a.out, n, "files")
+
+# ---------------------------------------------------------------- milestone 2: plan, research, feedback, carry-over
+def cmd_window(a):
+    """Everything needed to plan a date range: slots, what is made, and unused material per event."""
+    ws = pathlib.Path(a.workspace)
+    lo, hi = a.date_from, a.date_to + "T99"
+    posts = [p for p in all_posts(ws) if not p.get("test")]
+    inwin = [p for p in posts if p.get("post_at") and lo <= p["post_at"] <= hi]
+    slots = [s for s in jread(ws / "01_Calendar" / "calendar.json", {"slots": []})["slots"] if lo <= s["post_at"] <= hi]
+    made = {p.get("slot_id") for p in inwin}
+    events = []
+    for m in sorted((ws / "03_Library").glob("*/manifest.json")):
+        ev = jread(m.parent / "event.json", {})
+        assets = [x for x in jread(m)["assets"] if x.get("usable", True) and x.get("kind", "photo") == "photo"]
+        unused = [x for x in assets if not x.get("used_in")]
+        events.append({"event": m.parent.name, "name": ev.get("name"), "date": ev.get("date"), "kit": ev.get("kit"),
+                       "facts": len(ev.get("facts", [])), "photos": len(assets),
+                       "unused_photos": [{"id": x["id"], "scene": x.get("scene", ""), "best_for": x.get("best_for", [])} for x in unused],
+                       "videos": [{"id": x["id"], "seconds": x.get("seconds"), "scene": x.get("scene", "")} for x in jread(m)["assets"] if x.get("kind") == "video"]})
+    days = {}
+    for p in inwin:
+        days.setdefault(p["post_at"][:10], []).append(p["_folder"])
+    res = {"from": a.date_from, "to": a.date_to,
+           "slots": [{**s, "post": next((p["_folder"] for p in inwin if p.get("slot_id") == s["id"]), None)} for s in slots],
+           "open_slots": [s["id"] for s in slots if s["id"] not in made],
+           "posts_in_window": [{"folder": p["_folder"], "post_at": p["post_at"], "status": p["status"], "slot_id": p.get("slot_id"),
+                                "hook": p.get("hook", "")} for p in inwin],
+           "days_with_more_than_one_post": {d: f for d, f in days.items() if len(f) > 1},
+           "undated_drafts": [{"folder": p["_folder"], "status": p["status"], "event": p.get("event"), "hook": p.get("hook", "")}
+                              for p in posts if not p.get("post_at")],
+           "material": events,
+           "standing_rules": (ws / "00_Config" / "learned.md").read_text() if (ws / "00_Config" / "learned.md").exists() else ""}
+    print(json.dumps(res, indent=2, ensure_ascii=False))
+
+
+def cmd_outliers(a):
+    """posts.json: [{account, url, type (image|carousel|reel), caption, likes, comments, views?, at}].
+    A post's score is its engagement divided by the median of the same account, so small and large accounts compare fairly."""
+    ws = pathlib.Path(a.workspace)
+    posts = jread(a.posts)
+    num = lambda v: float(v) if isinstance(v, (int, float)) else (float(v) if isinstance(v, str) and v.replace(".", "", 1).isdigit() else 0.0)
+    if isinstance(posts, dict) and "posts" not in posts:
+        # raw connector shape: {handle: [post as the Instagram posts tool returns it]}
+        flat = []
+        for h, ps in posts.items():
+            for r in ps:
+                m = r.get("media") or []
+                typ = "reel" if r.get("productType") in ("clips", "reel", "reels") or (m and m[0].get("type") == "video") else (
+                    "carousel" if len(m) > 1 or r.get("productType") == "carousel_container" or (r.get("carouselCount") or 0) > 1 else "image")
+                at = r.get("createdUtc")
+                flat.append({"account": h, "posted_by": r.get("username"), "url": r.get("url"), "type": typ, "caption": r.get("caption") or "",
+                             "likes": r.get("likes"), "comments": r.get("comments"), "views": r.get("views") or r.get("plays"),
+                             "at": dt.datetime.fromtimestamp(int(at), dt.timezone.utc).strftime("%Y-%m-%d") if at else None})
+        posts = flat
+    posts = posts.get("posts", posts) if isinstance(posts, dict) else posts
+    cutoff = (dt.date.today() - dt.timedelta(days=a.days)).isoformat()
+    newest, old = {}, 0
+    for p in posts:
+        newest[p.get("account", "?")] = max(newest.get(p.get("account", "?"), ""), p.get("at") or "")
+    inactive = sorted(acc for acc, d in newest.items() if d and d < cutoff)
+    old = sum(1 for p in posts if p.get("at") and p["at"] < cutoff)
+    all_posts_read = len(posts)
+    posts = [p for p in posts if not p.get("at") or p["at"] >= cutoff]
+    by = {}
+    for p in posts:
+        p["collab"] = bool(p.get("collab")) or (p.get("posted_by") or p.get("account", "")).lower() != p.get("account", "").lower()
+        p["engagement"] = num(p.get("likes")) + num(p.get("comments"))
+        p["tags"] = [t.lower() for t in re.findall(r"#(\w+)", p.get("caption") or "")]
+        by.setdefault(p.get("account", "?"), []).append(p)
+    ranked, accounts = [], []
+    for acc, ps in by.items():
+        own = [p for p in ps if not p["collab"]]
+        eng = float(np.median([p["engagement"] for p in own])) if own else 0.0
+        vs = [num(p.get("views")) for p in own if num(p.get("views")) > 0]
+        vmed = float(np.median(vs)) if vs else 0
+        accounts.append({"account": acc, "posts": len(ps), "own_posts": len(own), "collab_posts": len(ps) - len(own),
+                         "median_engagement": eng, "median_views": vmed, "enough_posts": len(own) >= a.min_posts})
+        if len(own) < a.min_posts or eng <= 0:
+            continue
+        for p in ps:
+            p["multiple"] = round(p["engagement"] / eng, 2)
+            if vmed and num(p.get("views")) > 0:
+                p["views_multiple"] = round(num(p["views"]) / vmed, 2)
+            ranked.append(p)
+    ranked.sort(key=lambda p: -p["multiple"])
+    top = [p for p in ranked if p["multiple"] >= a.threshold and not p["collab"]][: a.top]
+    top_collab = [p for p in ranked if p["multiple"] >= a.threshold and p["collab"]][:5]
+    fmt = {}
+    for p in ranked:
+        fmt.setdefault(p.get("type") or "unknown", []).append(p["multiple"])
+    tagstat = {}
+    for p in ranked:
+        for t in set(p["tags"]):
+            tagstat.setdefault(t, []).append(p["multiple"])
+    none = [p["multiple"] for p in ranked if not p["tags"]]
+    first = lambda c: (c or "").strip().split("\n")[0][:160]
+    res = {"made_at": now(), "topic": a.topic, "posts_read": all_posts_read, "window_days": a.days, "older_posts_ignored": old,
+           "inactive_accounts": inactive, "posts_ranked": len(ranked), "accounts": accounts,
+           "how_to_read": "multiple = likes plus comments divided by the median of that account's own (non-collab) posts. 1.0 is a normal post. "
+                          "A collab post is shared with another account, so its numbers borrow that account's audience: read it as 'collabs work', not as 'this hook works'.",
+           "collabs": {"posts": sum(1 for p in ranked if p["collab"]),
+                       "median_multiple": round(float(np.median([p["multiple"] for p in ranked if p["collab"]])), 2) if any(p["collab"] for p in ranked) else None,
+                       "own_posts_median_multiple": 1.0},
+           "by_format": {k: {"posts": len(v), "median_multiple": round(float(np.median(v)), 2),
+                             "share_of_outliers": round(sum(1 for p in top if (p.get("type") or "unknown") == k) / max(1, len(top)), 2)}
+                         for k, v in fmt.items()},
+           "hashtags": {"posts_without_any": {"posts": len(none), "median_multiple": round(float(np.median(none)), 2) if none else None},
+                        "posts_with_some": {"posts": len(ranked) - len(none),
+                                            "median_multiple": round(float(np.median([p["multiple"] for p in ranked if p["tags"]])), 2) if len(ranked) > len(none) else None},
+                        "used_by_two_or_more_accounts": sorted(
+                            [{"tag": t, "posts": len(v), "accounts": len({p["account"] for p in ranked if t in p["tags"]}),
+                              "median_multiple": round(float(np.median(v)), 2)} for t, v in tagstat.items()
+                             if len({p["account"] for p in ranked if t in p["tags"]}) >= 2], key=lambda x: -x["posts"])[:25]},
+           "collab_outliers": [{"account": p.get("account"), "with": p.get("posted_by"), "url": p.get("url"), "multiple": p["multiple"]} for p in top_collab],
+           "outliers": [{"account": p.get("account"), "url": p.get("url"), "type": p.get("type"), "at": p.get("at"),
+                         "multiple": p["multiple"], "views_multiple": p.get("views_multiple"), "likes": p.get("likes"),
+                         "comments": p.get("comments"), "views": p.get("views"), "opening_line": first(p.get("caption")),
+                         "caption_words": len((p.get("caption") or "").split()), "tags": p["tags"]} for p in top],
+           "weak_evidence": len(ranked) < 40 or len(top) < 5 or len({p["account"] for p in ranked}) < 3}
+    out = ws / "05_Research" / f"{dt.date.today():%Y-%m-%d}_outliers{('_' + a.topic) if a.topic else ''}.json"
+    jwrite(out, res)
+    log(ws, step="outliers", read=len(posts), ranked=len(ranked), top=len(top))
+    print(json.dumps({**res, "saved": str(out.relative_to(ws))}, indent=2, ensure_ascii=False))
+
+
+def cmd_feedback(a):
+    ws = pathlib.Path(a.workspace)
+    folder = post_dir(ws, a.post)
+    post = jread(folder / "post.json")
+    post.setdefault("feedback", []).append({"at": now(), "by": a.by, "text": a.text, "round": len(post.get("feedback", [])) + 1, "done": ""})
+    post["status"], post["open_reason"] = "changes_requested", a.text
+    post["check"] = {}
+    post["history"].append({"at": now(), "status": "changes_requested", "by": a.by, "note": a.text})
+    jwrite(folder / "post.json", post)
+    log(ws, step="feedback", post=post["id"], by=a.by)
+    print(post["id"], "feedback round", len(post["feedback"]))
+
+
+def cmd_learn(a):
+    ws = pathlib.Path(a.workspace)
+    p = ws / "00_Config" / "learned.md"
+    if not p.exists():
+        p.write_text("# Standing rules the team has given (read before planning or writing anything)\n")
+    with p.open("a") as f:
+        f.write(f"- [{dt.date.today()}] ({a.scope or 'all posts'}) {a.text} (from {a.by})\n")
+    log(ws, step="learn", by=a.by)
+    print(p.read_text())
+
+
+def cmd_setdate(a):
+    ws = pathlib.Path(a.workspace)
+    folder = post_dir(ws, a.post)
+    post = jread(folder / "post.json")
+    when = dt.datetime.strptime(a.when, "%Y-%m-%d %H:%M")
+    slug = re.sub(r"^\d{4}-\d{2}-\d{2}_\d{4}_", "", folder.name)
+    new = ws / "04_Posts" / f"{when:%Y-%m-%d_%H%M}_{slug}"
+    if new.exists() and new != folder:
+        sys.exit(f"a post already sits at {new.name}")
+    old_id = post["id"]
+    post.update(id=new.name, post_at=f"{when:%Y-%m-%dT%H:%M}", slot_id=a.slot or post.get("slot_id"))
+    post["history"].append({"at": now(), "event": "dated", "post_at": post["post_at"], "by": a.by})
+    jwrite(folder / "post.json", post)
+    if new != folder:
+        shutil.move(str(folder), str(new))
+    for m in (ws / "03_Library").glob("*/manifest.json"):
+        man = jread(m)
+        for x in man["assets"]:
+            x["used_in"] = [new.name if u == old_id else u for u in x.get("used_in", [])]
+        jwrite(m, man)
+    log(ws, step="setdate", post=new.name)
+    print(new.name)
+
+
+def cmd_pack(a):
+    """The workspace as one small file for the next chat: originals left out, library photos resized to what tiles need."""
+    import io
+    ws = pathlib.Path(a.workspace)
+    n = 0
+    with zipfile.ZipFile(a.out, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in sorted(x for x in ws.rglob("*") if x.is_file()):
+            parts = p.relative_to(ws).parts
+            if parts[0] == "02_Inbox" and ("raw" in parts or p.suffix.lower() == ".jpg") and not a.full:
+                continue
+            if parts[0] == "03_Library" and not a.full:
+                if p.name == "crop-sheet.jpg":
+                    continue
+                if p.suffix.lower() in (".jpg", ".jpeg", ".png"):
+                    im = Image.open(p)
+                    im.thumbnail((a.max_side, a.max_side))
+                    buf = io.BytesIO()
+                    im.convert("RGB").save(buf, "JPEG", quality=86)
+                    z.writestr("/".join(parts), buf.getvalue())
+                    n += 1
+                    continue
+                if "video" in parts and p.stat().st_size > a.max_video_mb * 1e6:
+                    continue
+            z.write(p, "/".join(parts))
+            n += 1
+        z.writestr("PACKED.json", json.dumps({"skill_version": VERSION, "packed_at": now(), "files": n, "full": bool(a.full)}))
+    log(ws, step="pack", files=n)
+    print(a.out, n, "files", f"{pathlib.Path(a.out).stat().st_size / 1e6:.1f} MB")
+
+
+def cmd_unpack(a):
+    """Opens a packed workspace. Also opens an audit bundle (posts and records, without photos) and says what is missing."""
+    ws = pathlib.Path(a.workspace)
+    if ws.exists() and any((ws / "04_Posts").glob("**/post.json")) and not a.force:
+        sys.exit("that workspace already has posts in it. Use another folder, or --force to merge over it.")
+    with zipfile.ZipFile(a.zip) as z:
+        names = z.namelist()
+        prefix = "" if "PACKED.json" in names else ("workspace/" if any(n.startswith("workspace/01_Calendar/") for n in names) else None)
+        if prefix is None:
+            sys.exit("this file is neither a packed workspace nor an audit bundle")
+        root = ws.resolve()
+        for n in names:
+            if not n.startswith(prefix) or n.endswith("/") or n == "PACKED.json":
+                continue
+            dest = (root / n[len(prefix):]).resolve()
+            if not str(dest).startswith(str(root)):
+                sys.exit("unsafe path in zip: " + n)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(z.read(n))
+        info = json.loads(z.read("PACKED.json")) if not prefix else {"from": "audit bundle"}
+    for d in DIRS:
+        (ws / d).mkdir(parents=True, exist_ok=True)
+    photos = len(list((ws / "03_Library").glob("*/clean/*")))
+    log(ws, step="unpack", **{k: v for k, v in info.items() if k != "files"})
+    print(json.dumps({"workspace": str(ws), **info, "library_photos": photos,
+                      "note": "" if photos else "no photos came with this file: posts can be read and re-captioned, but new tiles need the photos uploaded again"}))
+
+
+# ---------------------------------------------------------------- things to look at
+def _sheet(items, out, cell=540, cols=4):
+    """items: [(label, path)]. One labelled sheet, for Claude's eyes."""
+    items = [(l, p) for l, p in items if pathlib.Path(p).exists()]
+    if not items:
+        sys.exit("nothing to show")
+    rows = -(-len(items) // cols)
+    thumbs = []
+    for l, p in items:
+        im = ImageOps.exif_transpose(Image.open(p)).convert("RGB")
+        im.thumbnail((cell, cell))
+        thumbs.append((l, im))
+    ch = max(t.height for _, t in thumbs) + 34
+    sheet = Image.new("RGB", (cols * (cell + 12) + 12, rows * (ch + 12) + 12), "white")
+    d = ImageDraw.Draw(sheet)
+    for i, (l, im) in enumerate(thumbs):
+        x, y = 12 + (i % cols) * (cell + 12), 12 + (i // cols) * (ch + 12)
+        sheet.paste(im, (x, y + 30))
+        d.text((x, y + 6), l, fill="black")
+    pathlib.Path(out).parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(out, quality=88)
+    print(out)
+
+
+def cmd_show(a):
+    """show <ws> --post P [--sizes ..]   every tile of a post on one sheet
+       show <ws> --unused EVENT          the photos of an event not yet used in any post
+       show <ws> --photo EVENT/ID [--box x,y,w,h]   one photo large, or a zoomed part of it, to read small text"""
+    ws = pathlib.Path(a.workspace)
+    out = ws / "99_Log" / "look"
+    if a.post:
+        folder = post_dir(ws, a.post)
+        post = jread(folder / "post.json")
+        sizes = a.sizes.split(",")
+        _sheet([(m["file"], folder / m["file"]) for s in sizes for m in post.get("media", []) if m["size"] == s],
+               out / f"{folder.name}_{'-'.join(sizes)}.jpg", cols=max(2, min(5, len({t['out'] for t in post['tiles']}))))
+    elif a.unused:
+        man = jread(ws / "03_Library" / a.unused / "manifest.json")
+        _sheet([(f"{x['id']}  {x.get('scene', '')[:60]}", ws / "03_Library" / a.unused / x["clean"]) for x in man["assets"]
+                if x.get("clean") and x.get("usable", True) and not x.get("used_in")], out / f"{a.unused}_unused.jpg", cols=3, cell=720)
+    elif a.photo:
+        ev, aid = a.photo.split("/")
+        man = jread(ws / "03_Library" / ev / "manifest.json")
+        x = next(x for x in man["assets"] if x["id"] == aid)
+        im = ImageOps.exif_transpose(Image.open(ws / "03_Library" / ev / x["clean"])).convert("RGB")
+        if a.box:
+            bx, by, bw, bh = [float(v) for v in a.box.split(",")]
+            im = im.crop((int(bx * im.width), int(by * im.height), int((bx + bw) * im.width), int((by + bh) * im.height)))
+        im.thumbnail((2000, 2000))
+        out.mkdir(parents=True, exist_ok=True)
+        im.save(out / f"{ev}_{aid}{'_part' if a.box else ''}.jpg", quality=92)
+        print(out / f"{ev}_{aid}{'_part' if a.box else ''}.jpg")
+    else:
+        sys.exit("give --post, --unused or --photo")
+
+# ---------------------------------------------------------------- milestone 3: reels
+def _ff(args):
+    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *args], capture_output=True, text=True)
+    if r.returncode:
+        sys.exit("ffmpeg failed: " + r.stderr[-600:])
+
+
+def _font(kit, size, weight=500):
+    from PIL import ImageFont
+    for f in (kit / "fonts" / f"Satoshi-{weight}.otf", *sorted((kit / "fonts").glob("*.otf")), *sorted((kit / "fonts").glob("*.ttf"))):
+        if f.exists():
+            return ImageFont.truetype(str(f), size)
+    return ImageFont.load_default(size)
+
+
+def _text_layer(kit, W, H, sc, accent):
+    """Transparent PNG with the scene's words: a small kicker, a headline, optional accent word in the brand colour."""
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    text, kicker = sc.get("text", ""), sc.get("kicker", "")
+    if not (text or kicker):
+        return im
+    d = ImageDraw.Draw(im)
+    big, small = _font(kit, int(sc.get("text_size", 96))), _font(kit, 36, 400)
+    margin, maxw = 72, W - 144
+    lines, cur = [], ""
+    for word in text.split():
+        t = (cur + " " + word).strip()
+        if d.textlength(t, font=big) <= maxw:
+            cur = t
+        else:
+            lines.append(cur)
+            cur = word
+    if cur:
+        lines.append(cur)
+    lh = int(big.size * 1.12)
+    block = len(lines) * lh + (56 if kicker else 0)
+    place = sc.get("text_at", "bottom")
+    y0 = {"top": 260, "middle": (H - block) // 2, "bottom": H - 420 - block}[place]
+    grad = Image.new("L", (1, H), 0)
+    for y in range(H):
+        dist = abs(y - (y0 + block / 2)) / (block / 2 + 260)
+        grad.putpixel((0, y), int(150 * max(0, 1 - dist)))
+    shade = Image.new("RGBA", (W, H), (0, 0, 0, 255))
+    shade.putalpha(grad.resize((W, H)))
+    im = Image.alpha_composite(im, shade)
+    d = ImageDraw.Draw(im)
+    y = y0
+    if kicker:
+        d.rectangle((margin, y + 12, margin + 14, y + 26), fill=accent)
+        d.text((margin + 28, y), kicker, font=small, fill="white")
+        y += 56
+    hot = {w.strip(".,!?").lower() for w in str(sc.get("accent", "")).split()}
+    for ln in lines:
+        x = margin
+        for word in ln.split():
+            d.text((x, y), word, font=big, fill=accent if word.strip(".,!?").lower() in hot else "white")
+            x += d.textlength(word + " ", font=big)
+        y += lh
+    return im
+
+
+def cmd_reel(a):
+    """post.json `reel`: {scenes: [...], fade: 0.35, keep_audio: false}. Each scene is one of
+      {photo: "03_Library/..jpg", seconds, move: in|out|left|right|up|down|still, focus: "50% 40%", kicker, text, accent, text_at}
+      {clip:  "03_Library/../video/x.mp4", start, seconds, focus, speed, kicker, text, accent, text_at}
+      {card:  {template, data}, seconds}        a kit tile in story size, held still (title or end card)
+    Output: reel.mp4 (1080x1920, 30 fps), reel-cover.jpg and reel-frames.jpg, a strip of frames to look at."""
+    ws = pathlib.Path(a.workspace)
+    folder = post_dir(ws, a.post)
+    post = jread(folder / "post.json")
+    kit = kit_dir(ws, post["kit"])
+    spec = post.get("reel") or sys.exit("post.json has no `reel` section")
+    W, H, FPS = 1080, 1920, 30
+    tok = jread(kit / "tokens.json", {})
+    accent = spec.get("accent_colour") or next((v for k, v in _walk(tok) if isinstance(v, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", v) and "red" in k.lower()), "#E5352B")
+    tmp = folder / "_reel"
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True)
+    grade = "eq=contrast=1.06:saturation=1.10:gamma=1.02,unsharp=5:5:0.5"
+    segs, durs = [], []
+    for i, sc in enumerate(spec["scenes"]):
+        dur = float(sc.get("seconds", 2.5))
+        seg, n = tmp / f"s{i:02d}.mp4", int(round(dur * FPS))
+        fx, fy = [float(v.strip("% ")) / 100 for v in (sc.get("focus") or "50% 45%").split()]
+        if "card" in sc:
+            png = tmp / f"s{i:02d}.jpg"
+            data = dict(sc["card"].get("data", {}))
+            for k, v in list(data.items()):
+                if isinstance(v, str) and v.lower().endswith(IMG_EXT) and "://" not in v:
+                    data[k] = next(((b / v).resolve().as_uri() for b in (ws, kit) if (b / v).exists()), v)
+            chrome_shot(kit / "templates" / f"{sc['card']['template']}.html", "story", data, png, sc["card"].get("theme", ""))
+            _ff(["-loop", "1", "-t", f"{dur}", "-i", str(png), "-vf", f"scale={W}:{H},format=yuv420p", "-r", str(FPS), "-c:v", "libx264", "-crf", "18", str(seg)])
+        else:
+            overlay = tmp / f"s{i:02d}.png"
+            _text_layer(kit, W, H, sc, accent).save(overlay)
+            if "photo" in sc:
+                src = ws / sc["photo"]
+                im = ImageOps.exif_transpose(Image.open(src)).convert("RGB")
+                # cut a 9:16 window around the focus, a little larger than needed so the move has room
+                r = W / H
+                cw, ch = (im.width, im.width / r) if im.width / im.height < r else (im.height * r, im.height)
+                x = min(max(fx * im.width - cw / 2, 0), im.width - cw)
+                y = min(max(fy * im.height - ch / 2, 0), im.height - ch)
+                base = im.crop((int(x), int(y), int(x + cw), int(y + ch))).resize((W * 2, H * 2), Image.LANCZOS)
+                still = tmp / f"s{i:02d}_src.jpg"
+                base.save(still, quality=95)
+                mv, z = sc.get("move", "in"), 0.10
+                cx, cy = "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
+                pan = f"(iw-iw/zoom)*on/{n}"
+                zp = {"in": f"z='1+{z}*on/{n}':x='{cx}':y='{cy}'", "out": f"z='{1 + z}-{z}*on/{n}':x='{cx}':y='{cy}'",
+                      "left": f"z='{1 + z}':x='(iw-iw/zoom)-{pan}':y='{cy}'", "right": f"z='{1 + z}':x='{pan}':y='{cy}'",
+                      "up": f"z='{1 + z}':x='{cx}':y='(ih-ih/zoom)-(ih-ih/zoom)*on/{n}'", "down": f"z='{1 + z}':x='{cx}':y='(ih-ih/zoom)*on/{n}'",
+                      "still": f"z='1':x='0':y='0'"}[mv]
+                _ff(["-loop", "1", "-i", str(still), "-i", str(overlay), "-filter_complex",
+                     f"[0:v]zoompan={zp}:d={n}:s={W}x{H}:fps={FPS},{grade}[v];[v][1:v]overlay=0:0,format=yuv420p",
+                     "-frames:v", str(n), "-c:v", "libx264", "-crf", "18", str(seg)])
+            else:
+                src, sp = ws / sc["clip"], float(sc.get("speed", 1))
+                _ff(["-ss", str(sc.get("start", 0)), "-t", f"{dur * sp}", "-i", str(src), "-i", str(overlay), "-filter_complex",
+                     f"[0:v]setpts=PTS/{sp},fps={FPS},scale={W}:{H}:force_original_aspect_ratio=increase,"
+                     f"crop={W}:{H}:(iw-{W})*{fx}:(ih-{H})*{fy},{grade}[v];[v][1:v]overlay=0:0,format=yuv420p",
+                     "-an", "-t", f"{dur}", "-c:v", "libx264", "-crf", "18", str(seg)])
+        segs.append(seg)
+        durs.append(float(probe_video(seg).get("seconds") or dur))
+    fade = float(spec.get("fade", 0.35))
+    out = folder / "reel.mp4"
+    starts = [0.0]
+    if len(segs) == 1:
+        shutil.copy(segs[0], tmp / "joined.mp4")
+    else:
+        inputs, chain, last, t = [], [], "[0:v]", 0.0
+        for seg in segs:
+            inputs += ["-i", str(seg)]
+        for i in range(1, len(segs)):
+            t += durs[i - 1] - fade
+            kind = spec["scenes"][i].get("cut", "fade")
+            if kind == "hard":
+                t += fade - 0.04
+                chain.append(f"{last}[{i}:v]xfade=transition=fade:duration=0.04:offset={t:.3f}[x{i}]")
+            else:
+                chain.append(f"{last}[{i}:v]xfade=transition={kind}:duration={fade}:offset={t:.3f}[x{i}]")
+            starts.append(t)
+            last = f"[x{i}]"
+        _ff([*inputs, "-filter_complex", ";".join(chain), "-map", last, "-c:v", "libx264", "-crf", "19", "-pix_fmt", "yuv420p", str(tmp / "joined.mp4")])
+    total = float(probe_video(tmp / "joined.mp4").get("seconds") or sum(durs))
+    music = spec.get("music")
+    if music and (ws / music).exists():
+        _ff(["-i", str(tmp / "joined.mp4"), "-stream_loop", "-1", "-i", str(ws / music), "-map", "0:v", "-map", "1:a",
+             "-af", f"loudnorm=I=-16,afade=t=in:d=0.3,afade=t=out:st={max(0, total - 0.8):.2f}:d=0.8", "-t", f"{total}",
+             "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out)])
+    else:
+        _ff(["-i", str(tmp / "joined.mp4"), "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-shortest", "-c:v", "copy",
+             "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(out)])
+    # frames to look at: start, middle and end of every scene
+    shots = []
+    for i in range(len(durs)):
+        t0 = starts[i] + (fade if i else 0)
+        t1 = starts[i + 1] if i + 1 < len(starts) else total
+        for frac, tag in ((0.1, "start"), (0.5, "middle"), (0.9, "end")):
+            f = tmp / f"f{i:02d}{tag}.jpg"
+            _ff(["-ss", f"{min(total - 0.05, t0 + (t1 - t0) * frac):.2f}", "-i", str(out), "-frames:v", "1", "-vf", "scale=360:-1", str(f)])
+            shots.append((f"scene {i + 1} {tag} {t0 + (t1 - t0) * frac:.1f}s", f))
+    cover_t = float(spec.get("cover_at", min(1.0, total / 2)))
+    _ff(["-ss", f"{cover_t}", "-i", str(out), "-frames:v", "1", str(folder / "reel-cover.jpg")])
+    _sheet(shots, folder / "reel-frames.jpg", cell=360, cols=6)
+    shutil.rmtree(tmp, ignore_errors=True)
+    post["media"] = [m for m in post.get("media", []) if not m["file"].startswith("reel")] + [
+        {"file": "reel.mp4", "size": "reel", "w": W, "h": H, "seconds": round(total, 2), "has_music": bool(music)},
+        {"file": "reel-cover.jpg", "size": "reel-cover", "w": W, "h": H}]
+    post["format"] = "reel"
+    post["check"] = {}
+    post["history"].append({"at": now(), "event": "reel rendered", "scenes": len(segs), "seconds": round(total, 2), "by": "agent"})
+    jwrite(folder / "post.json", post)
+    (folder / "caption.txt").write_text(post.get("caption", "") + ("\n\n" + " ".join(post["hashtags"]) if post.get("hashtags") else ""))
+    for sc in spec["scenes"]:
+        m = re.match(r"03_Library/([^/]+)/[^/]+/([^/.]+)\.", sc.get("photo") or sc.get("clip") or "")
+        if m:
+            mp = ws / "03_Library" / m.group(1) / "manifest.json"
+            man = jread(mp)
+            for x in man["assets"]:
+                if (x["id"] == m.group(2) or pathlib.Path(x.get("file", "")).stem == m.group(2)) and post["id"] not in x.setdefault("used_in", []):
+                    x["used_in"].append(post["id"])
+            jwrite(mp, man)
+    log(ws, step="reel", post=post["id"], seconds=round(total, 2))
+    print(json.dumps({"post": post["id"], "reel": "reel.mp4", "seconds": round(total, 2), "look_at": "reel-frames.jpg"}))
+
+
+def _walk(o, k=""):
+    if isinstance(o, dict):
+        for kk, v in o.items():
+            yield from _walk(v, f"{k}.{kk}")
+    elif isinstance(o, list):
+        for v in o:
+            yield from _walk(v, k)
+    else:
+        yield k, o
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def P(name, fn, *args):
+        s = sub.add_parser(name)
+        for arg in args:
+            flags, kw = (arg, {}) if isinstance(arg, str) else arg
+            s.add_argument(flags, **kw)
+        s.set_defaults(fn=fn)
+
+    O = lambda f, **kw: (f, {"default": "", **kw})
+    P("init", cmd_init, "workspace")
+    P("summary", cmd_summary, "workspace", O("--month"))
+    P("intake", cmd_intake, "workspace", "files", O("--event"), O("--by"), O("--note"))
+    P("sheets", cmd_sheets, "workspace", "event", "batch")
+    P("event", cmd_event, "workspace", "event", O("--name"), O("--date"), O("--city"), O("--venue"), O("--organiser"),
+      O("--kit"), O("--authentic8-role", dest="authentic8_role"), O("--rename"), O("--by"))
+    P("fact", cmd_fact, "workspace", "event", ("--text", {"required": True}), ("--source", {"required": True}))
+    P("finish", cmd_finish, "workspace", "event", "batch", ("--force", {"action": "store_true"}))
+    P("slot", cmd_slot, "workspace", ("--when", {"required": True}), O("--event"), O("--kind", default="passive"),
+      O("--channels", default="instagram,linkedin"), O("--note"))
+    P("newpost", cmd_newpost, "workspace", ("--slug", {"required": True}), O("--when"), O("--event"), O("--slot"),
+      O("--channels", default="instagram,linkedin"), O("--format", default="static"), O("--kit"),
+      ("--test", {"action": "store_true"}))
+    P("fields", cmd_fields, "kit", ("template", {"nargs": "?", "default": ""}), O("--workspace"))
+    P("render", cmd_render, "workspace", "post", O("--sizes", default="portrait,square,story"),
+      ("--pdf", {"action": "store_true"}), O("--pdf-size", dest="pdf_size", default="square"), ("--allow-sample", {"action": "store_true"}))
+    P("check", cmd_check, "workspace", "post")
+    P("status", cmd_status, "workspace", "post", "status", O("--reason"), O("--by", default="agent"))
+    P("tag", cmd_tag, "workspace", "event", "batch", "tags")
+    P("fill", cmd_fill, "workspace", "post", "patch")
+    P("cropsheet", cmd_cropsheet, "workspace", "event", ("--all", {"action": "store_true"}))
+    P("bundle", cmd_bundle, "workspace", "out", ("--extra", {"nargs": "*"}))
+    P("window", cmd_window, "workspace", ("--from", {"dest": "date_from", "required": True}), ("--to", {"dest": "date_to", "required": True}))
+    P("outliers", cmd_outliers, "workspace", "posts", O("--topic"), ("--top", {"type": int, "default": 15}),
+      ("--threshold", {"type": float, "default": 2.0}), ("--min-posts", {"dest": "min_posts", "type": int, "default": 6}),
+      ("--days", {"type": int, "default": 180}))
+    P("feedback", cmd_feedback, "workspace", "post", ("--text", {"required": True}), ("--by", {"required": True}))
+    P("learn", cmd_learn, "workspace", ("--text", {"required": True}), ("--by", {"required": True}), O("--scope"))
+    P("setdate", cmd_setdate, "workspace", "post", ("--when", {"required": True}), O("--slot"), O("--by", default="agent"))
+    P("pack", cmd_pack, "workspace", "out", ("--full", {"action": "store_true"}), ("--max-side", {"dest": "max_side", "type": int, "default": 2400}),
+      ("--max-video-mb", {"dest": "max_video_mb", "type": float, "default": 25}))
+    P("show", cmd_show, "workspace", O("--post"), O("--unused"), O("--photo"), O("--box"), O("--sizes", default="portrait"))
+    P("unpack", cmd_unpack, "zip", "workspace", ("--force", {"action": "store_true"}))
+    P("reel", cmd_reel, "workspace", "post")
+    a = ap.parse_args()
+    a.fn(a)
+
+
+if __name__ == "__main__":
+    main()
